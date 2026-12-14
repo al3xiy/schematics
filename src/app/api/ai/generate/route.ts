@@ -1,0 +1,65 @@
+import { z } from "zod"
+
+import { generateArchitecture } from "@/lib/ai/generate"
+import { quotaMessage, consumeAiQuota } from "@/lib/ai/quota"
+import { getSessionUser } from "@/lib/auth/server"
+import { ScaleTier } from "@/lib/graph/schema"
+
+export const runtime = "nodejs"
+export const maxDuration = 60
+
+const bodySchema = z.object({
+  prompt: z.string().trim().min(3, "Describe the system you want.").max(1500),
+  tier: ScaleTier,
+})
+
+export async function POST(request: Request) {
+  const user = await getSessionUser()
+  if (!user) {
+    return Response.json(
+      { error: "Sign in to generate a design." },
+      { status: 401 },
+    )
+  }
+
+  let json: unknown
+  try {
+    json = await request.json()
+  } catch {
+    return Response.json({ error: "Invalid request." }, { status: 400 })
+  }
+
+  const parsed = bodySchema.safeParse(json)
+  if (!parsed.success) {
+    return Response.json(
+      { error: parsed.error.issues[0]?.message ?? "Invalid request." },
+      { status: 400 },
+    )
+  }
+
+  const quota = await consumeAiQuota(user.id)
+  if (!quota.allowed) {
+    return Response.json({ error: quotaMessage(quota.limit) }, { status: 429 })
+  }
+
+  try {
+    const graph = await generateArchitecture(parsed.data.prompt, parsed.data.tier)
+    return Response.json({ graph })
+  } catch (error) {
+    const isTimeout =
+      error instanceof Error &&
+      (error.name === "TimeoutError" || error.name === "AbortError")
+    if (process.env.NODE_ENV !== "production") {
+      const details = error as { name?: string; message?: string; responseBody?: string; statusCode?: number }
+      console.error("AI generate failed", details.name, details.statusCode, details.message, String(details.responseBody ?? "").slice(0, 2000))
+    }
+    return Response.json(
+      {
+        error: isTimeout
+          ? "The model took longer than 60 seconds. Try again with a shorter prompt."
+          : "Couldn't generate a design. Try again in a moment.",
+      },
+      { status: isTimeout ? 504 : 502 },
+    )
+  }
+}

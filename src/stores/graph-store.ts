@@ -1,0 +1,391 @@
+"use client"
+
+import { create } from "zustand"
+
+import { createEdge, createGroup, createNode, emptyGraph } from "@/lib/graph/factory"
+import { snap } from "@/lib/graph/flow-adapter"
+import { layoutGraph } from "@/lib/graph/layout"
+import { Graph, ScaleTier, NodeKind, NodeProps, GroupType, EdgeProtocol } from "@/lib/graph/schema"
+import type { Severity } from "@/lib/rules/types"
+
+export type GraphSelection =
+  | { type: "node"; id: string }
+  | { type: "edge"; id: string }
+  | { type: "group"; id: string }
+  | null
+
+export interface Highlight {
+  ids: string[]
+  severity: Severity
+}
+
+interface GraphState {
+  graph: Graph
+  title: string
+  scaleTier: ScaleTier
+  dirty: boolean
+  selection: GraphSelection
+  highlight: Highlight | null
+  past: Graph[]
+  future: Graph[]
+
+  init: (input: { graph: Graph; title?: string; scaleTier?: ScaleTier }) => void
+  setGraph: (graph: Graph, options?: { history?: boolean }) => void
+  setTitle: (title: string) => void
+  setTier: (tier: ScaleTier) => void
+  setDirty: (dirty: boolean) => void
+  markSaved: () => void
+
+  beginHistory: () => void
+  addNode: (kind: NodeKind, position: { x: number; y: number }) => string
+  addGroup: (type: GroupType, position: { x: number; y: number }) => string
+  updateNode: (id: string, patch: { label?: string; props?: Partial<NodeProps> }) => void
+  setNodePosition: (id: string, position: { x: number; y: number }) => void
+  setGroupPosition: (id: string, position: { x: number; y: number }) => void
+  moveGroupBy: (id: string, delta: { x: number; y: number }) => void
+  setParent: (nodeId: string, groupId: string | null) => void
+  updateGroup: (id: string, patch: { label?: string; size?: { width: number; height: number } }) => void
+  updateEdge: (
+    id: string,
+    patch: { protocol?: EdgeProtocol; async?: boolean; label?: string },
+  ) => void
+  connect: (source: string, target: string) => { ok: boolean; message?: string }
+  duplicateNode: (id: string) => void
+  removeNode: (id: string) => void
+  removeEdge: (id: string) => void
+  removeSelection: () => void
+  applyLayout: () => void
+
+  setSelection: (selection: GraphSelection) => void
+  highlightFinding: (ids: string[], severity: Severity) => void
+  clearHighlight: () => void
+
+  undo: () => void
+  redo: () => void
+}
+
+const HISTORY_LIMIT = 50
+
+function withHistory(state: GraphState, graph: Graph) {
+  return {
+    graph,
+    dirty: true,
+    past: [...state.past, state.graph].slice(-HISTORY_LIMIT),
+    future: [],
+  }
+}
+
+export const useGraphStore = create<GraphState>()((set, get) => ({
+  graph: emptyGraph(),
+  title: "Untitled design",
+  scaleTier: "prototype",
+  dirty: false,
+  selection: null,
+  highlight: null,
+  past: [],
+  future: [],
+
+  init: ({ graph, title = "Untitled design", scaleTier = "prototype" }) =>
+    set({
+      graph,
+      title,
+      scaleTier,
+      dirty: false,
+      selection: null,
+      highlight: null,
+      past: [],
+      future: [],
+    }),
+
+  setGraph: (graph, options = { history: true }) =>
+    set((state) =>
+      options.history === false
+        ? { graph, dirty: false }
+        : withHistory(state, graph),
+    ),
+
+  setTitle: (title) => set({ title, dirty: true }),
+
+  setTier: (scaleTier) => set({ scaleTier, dirty: true }),
+
+  setDirty: (dirty) => set({ dirty }),
+
+  markSaved: () => set({ dirty: false }),
+
+  beginHistory: () =>
+    set((state) => ({
+      past: [...state.past, state.graph].slice(-HISTORY_LIMIT),
+      future: [],
+    })),
+
+  addNode: (kind, position) => {
+    const node = createNode(kind, { x: snap(position.x), y: snap(position.y) })
+    set((state) =>
+      withHistory(state, { ...state.graph, nodes: [...state.graph.nodes, node] }),
+    )
+    set({ selection: { type: "node", id: node.id }, highlight: null })
+    return node.id
+  },
+
+  addGroup: (type, position) => {
+    const group = createGroup(type, { x: snap(position.x), y: snap(position.y) })
+    set((state) =>
+      withHistory(state, { ...state.graph, groups: [...state.graph.groups, group] }),
+    )
+    set({ selection: { type: "group", id: group.id }, highlight: null })
+    return group.id
+  },
+
+  updateNode: (id, patch) =>
+    set((state) =>
+      withHistory(state, {
+        ...state.graph,
+        nodes: state.graph.nodes.map((node) =>
+          node.id === id
+            ? {
+                ...node,
+                ...(patch.label !== undefined ? { label: patch.label.slice(0, 60) } : {}),
+                props: { ...node.props, ...patch.props },
+              }
+            : node,
+        ),
+      }),
+    ),
+
+  setNodePosition: (id, position) =>
+    set((state) => ({
+      graph: {
+        ...state.graph,
+        nodes: state.graph.nodes.map((node) =>
+          node.id === id
+            ? { ...node, position: { x: snap(position.x), y: snap(position.y) } }
+            : node,
+        ),
+      },
+      dirty: true,
+    })),
+
+  setGroupPosition: (id, position) =>
+    set((state) => ({
+      graph: {
+        ...state.graph,
+        groups: state.graph.groups.map((group) =>
+          group.id === id
+            ? { ...group, position: { x: snap(position.x), y: snap(position.y) } }
+            : group,
+        ),
+      },
+      dirty: true,
+    })),
+
+  moveGroupBy: (id, delta) =>
+    set((state) => ({
+      graph: {
+        ...state.graph,
+        groups: state.graph.groups.map((group) =>
+          group.id === id
+            ? {
+                ...group,
+                position: {
+                  x: snap(group.position.x + delta.x),
+                  y: snap(group.position.y + delta.y),
+                },
+              }
+            : group,
+        ),
+        nodes: state.graph.nodes.map((node) =>
+          node.parentId === id
+            ? {
+                ...node,
+                position: {
+                  x: snap(node.position.x + delta.x),
+                  y: snap(node.position.y + delta.y),
+                },
+              }
+            : node,
+        ),
+      },
+      dirty: true,
+    })),
+
+  setParent: (nodeId, groupId) =>
+    set((state) => {
+      if (groupId && !state.graph.groups.some((group) => group.id === groupId)) return state
+      return withHistory(state, {
+        ...state.graph,
+        nodes: state.graph.nodes.map((node) =>
+          node.id === nodeId ? { ...node, parentId: groupId ?? undefined } : node,
+        ),
+        groups: state.graph.groups,
+        edges: state.graph.edges,
+      } as Graph)
+    }),
+
+  updateGroup: (id, patch) =>
+    set((state) =>
+      withHistory(state, {
+        ...state.graph,
+        groups: state.graph.groups.map((group) =>
+          group.id === id
+            ? {
+                ...group,
+                ...(patch.label !== undefined ? { label: patch.label.slice(0, 60) } : {}),
+                size: patch.size ?? group.size,
+              }
+            : group,
+        ),
+      }),
+    ),
+
+  updateEdge: (id, patch) =>
+    set((state) =>
+      withHistory(state, {
+        ...state.graph,
+        edges: state.graph.edges.map((edge) =>
+          edge.id === id
+            ? {
+                ...edge,
+                protocol: patch.protocol ?? edge.protocol,
+                async: patch.async ?? edge.async,
+                label:
+                  patch.label !== undefined
+                    ? patch.label.slice(0, 60) || undefined
+                    : edge.label,
+              }
+            : edge,
+        ),
+      }),
+    ),
+
+  connect: (source, target) => {
+    const state = get()
+    if (source === target) {
+      return { ok: false, message: "A component can't connect to itself." }
+    }
+    const sourceNode = state.graph.nodes.find((node) => node.id === source)
+    const targetNode = state.graph.nodes.find((node) => node.id === target)
+    if (!sourceNode || !targetNode) {
+      return { ok: false, message: "That connection points at a missing component." }
+    }
+    const duplicate = state.graph.edges.some(
+      (edge) =>
+        edge.source === source &&
+        edge.target === target &&
+        edge.protocol === "https",
+    )
+    if (duplicate) {
+      return { ok: false, message: "That connection already exists." }
+    }
+    const edge = createEdge(source, target)
+    set((current) =>
+      withHistory(current, {
+        ...current.graph,
+        edges: [...current.graph.edges, edge],
+      }),
+    )
+    set({ selection: { type: "edge", id: edge.id }, highlight: null })
+    return { ok: true }
+  },
+
+  duplicateNode: (id) => {
+    const state = get()
+    const original = state.graph.nodes.find((node) => node.id === id)
+    if (!original) return
+    const copy = createNode(original.kind, {
+      x: original.position.x + 32,
+      y: original.position.y + 32,
+    }, {
+      label: `${original.label} copy`.slice(0, 60),
+      props: original.props,
+      parentId: original.parentId,
+    })
+    set((current) =>
+      withHistory(current, {
+        ...current.graph,
+        nodes: [...current.graph.nodes, copy],
+      }),
+    )
+    set({ selection: { type: "node", id: copy.id }, highlight: null })
+  },
+
+  removeNode: (id) =>
+    set((state) => {
+      const isGroup = state.graph.groups.some((group) => group.id === id)
+      if (isGroup) {
+        return withHistory(state, {
+          ...state.graph,
+          groups: state.graph.groups.filter((group) => group.id !== id),
+          nodes: state.graph.nodes.map((node) =>
+            node.parentId === id ? { ...node, parentId: undefined } : node,
+          ),
+        })
+      }
+      return withHistory(state, {
+        ...state.graph,
+        nodes: state.graph.nodes.filter((node) => node.id !== id),
+        edges: state.graph.edges.filter(
+          (edge) => edge.source !== id && edge.target !== id,
+        ),
+      })
+    }),
+
+  removeEdge: (id) =>
+    set((state) =>
+      withHistory(state, {
+        ...state.graph,
+        edges: state.graph.edges.filter((edge) => edge.id !== id),
+      }),
+    ),
+
+  removeSelection: () => {
+    const { selection } = get()
+    if (!selection) return
+    if (selection.type === "edge") {
+      get().removeEdge(selection.id)
+    } else {
+      get().removeNode(selection.id)
+    }
+    set({ selection: null, highlight: null })
+  },
+
+  applyLayout: () =>
+    set((state) => {
+      if (state.graph.nodes.length === 0 && state.graph.groups.length === 0) return state
+      return withHistory(state, layoutGraph(state.graph))
+    }),
+
+  setSelection: (selection) => set({ selection }),
+
+  highlightFinding: (ids, severity) =>
+    set({ highlight: { ids, severity }, selection: null }),
+
+  clearHighlight: () => set({ highlight: null }),
+
+  undo: () =>
+    set((state) => {
+      const previous = state.past[state.past.length - 1]
+      if (!previous) return state
+      return {
+        graph: previous,
+        past: state.past.slice(0, -1),
+        future: [state.graph, ...state.future].slice(0, HISTORY_LIMIT),
+        dirty: true,
+        selection: null,
+        highlight: null,
+      }
+    }),
+
+  redo: () =>
+    set((state) => {
+      const next = state.future[0]
+      if (!next) return state
+      return {
+        graph: next,
+        past: [...state.past, state.graph].slice(-HISTORY_LIMIT),
+        future: state.future.slice(1),
+        dirty: true,
+        selection: null,
+        highlight: null,
+      }
+    }),
+}))

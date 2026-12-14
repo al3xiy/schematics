@@ -1,0 +1,243 @@
+import { z } from "zod"
+
+export const SCHEMA_VERSION = 1 as const
+
+export const NODE_KINDS = [
+  "client",
+  "cdn",
+  "load-balancer",
+  "reverse-proxy",
+  "api-gateway",
+  "backend",
+  "auth-service",
+  "database",
+  "cache",
+  "queue",
+  "worker",
+  "object-storage",
+  "vector-db",
+  "llm-gateway",
+  "inference-server",
+  "monitoring",
+  "external-service",
+] as const
+export const NodeKind = z.enum(NODE_KINDS)
+export type NodeKind = z.infer<typeof NodeKind>
+
+export const ScaleTier = z.enum(["prototype", "10k", "1m", "100m"])
+export type ScaleTier = z.infer<typeof ScaleTier>
+
+export const SCALE_TIER_LABELS: Record<ScaleTier, string> = {
+  prototype: "Prototype",
+  "10k": "10k users",
+  "1m": "1m users",
+  "100m": "100m users",
+}
+
+export const NodeProps = z
+  .object({
+    replicas: z.number().int().min(1).default(1),
+    region: z.string().optional(),
+    technology: z.string().optional(),
+    stateful: z.boolean().optional(),
+    authRequired: z.boolean().optional(),
+    rateLimited: z.boolean().optional(),
+    hasDeadLetterQueue: z.boolean().optional(),
+    maxQueueLength: z.number().int().positive().optional(),
+    backupEnabled: z.boolean().optional(),
+    autoscaling: z.boolean().optional(),
+    gpu: z.string().optional(),
+    notes: z.string().max(500).optional(),
+  })
+  .default({ replicas: 1 })
+export type NodeProps = z.infer<typeof NodeProps>
+
+export const GraphNode = z.object({
+  id: z.string(),
+  kind: NodeKind,
+  label: z.string().min(1).max(60),
+  position: z.object({ x: z.number(), y: z.number() }),
+  parentId: z.string().optional(),
+  props: NodeProps,
+})
+export type GraphNode = z.infer<typeof GraphNode>
+
+export const GROUP_TYPES = [
+  "vpc",
+  "kubernetes-cluster",
+  "region",
+  "public-zone",
+  "private-zone",
+] as const
+export const GroupType = z.enum(GROUP_TYPES)
+export type GroupType = z.infer<typeof GroupType>
+
+export const GraphGroup = z.object({
+  id: z.string(),
+  type: GroupType,
+  label: z.string().min(1).max(60),
+  position: z.object({ x: z.number(), y: z.number() }),
+  size: z.object({ width: z.number(), height: z.number() }),
+})
+export type GraphGroup = z.infer<typeof GraphGroup>
+
+export const EDGE_PROTOCOLS = [
+  "https",
+  "http",
+  "grpc",
+  "websocket",
+  "sql",
+  "tcp",
+  "amqp",
+  "kafka",
+  "other",
+] as const
+export const EdgeProtocol = z.enum(EDGE_PROTOCOLS)
+export type EdgeProtocol = z.infer<typeof EdgeProtocol>
+
+export const GraphEdge = z.object({
+  id: z.string(),
+  source: z.string(),
+  target: z.string(),
+  protocol: EdgeProtocol.default("https"),
+  async: z.boolean().default(false),
+  label: z.string().max(60).optional(),
+})
+export type GraphEdge = z.infer<typeof GraphEdge>
+
+export const Graph = z.object({
+  schemaVersion: z.literal(SCHEMA_VERSION),
+  nodes: z.array(GraphNode),
+  groups: z.array(GraphGroup).default([]),
+  edges: z.array(GraphEdge),
+})
+export type Graph = z.infer<typeof Graph>
+
+/** LLM output: everything except coordinates, group sizes and schema version. */
+export const GeneratedNode = GraphNode.omit({ position: true })
+export const GeneratedGroup = GraphGroup.omit({ position: true, size: true })
+export const GeneratedGraph = z.object({
+  nodes: z.array(GeneratedNode),
+  groups: z.array(GeneratedGroup).default([]),
+  edges: z.array(GraphEdge),
+})
+export type GeneratedGraph = z.infer<typeof GeneratedGraph>
+
+/**
+ * Wire schema for providers with strict structured outputs (Groq).
+ * Every property is required and every object is strict, because Groq rejects
+ * optional keys and objects without `additionalProperties: false`. The model
+ * fills placeholders (empty string, 0, false) and `normaliseLlmGraph` removes
+ * them before normal validation.
+ */
+export const LlmNodeProps = z
+  .object({
+    replicas: z.number().int().min(1).max(1000),
+    region: z.string().max(60),
+    technology: z.string().max(60),
+    stateful: z.boolean(),
+    authRequired: z.boolean(),
+    rateLimited: z.boolean(),
+    hasDeadLetterQueue: z.boolean(),
+    maxQueueLength: z.number().int().min(0).max(1_000_000_000),
+    backupEnabled: z.boolean(),
+    autoscaling: z.boolean(),
+    gpu: z.string().max(60),
+    notes: z.string().max(500),
+  })
+  .strict()
+
+export const LlmGeneratedNode = z
+  .object({
+    id: z.string().min(1).max(120),
+    kind: NodeKind,
+    label: z.string().min(1).max(60),
+    parentId: z.string().max(120),
+    props: LlmNodeProps,
+  })
+  .strict()
+
+export const LlmGeneratedGroup = z
+  .object({
+    id: z.string().min(1).max(120),
+    type: GroupType,
+    label: z.string().min(1).max(60),
+  })
+  .strict()
+
+export const LlmGeneratedEdge = z
+  .object({
+    id: z.string().min(1).max(120),
+    source: z.string().min(1).max(120),
+    target: z.string().min(1).max(120),
+    protocol: EdgeProtocol,
+    async: z.boolean(),
+    label: z.string().max(60),
+  })
+  .strict()
+
+export const LlmGeneratedGraph = z
+  .object({
+    nodes: z.array(LlmGeneratedNode),
+    groups: z.array(LlmGeneratedGroup),
+    edges: z.array(LlmGeneratedEdge),
+  })
+  .strict()
+export type LlmGeneratedGraph = z.infer<typeof LlmGeneratedGraph>
+
+const cleanText = (value: string) => {
+  const trimmed = value.trim()
+  return trimmed.length > 0 ? trimmed : undefined
+}
+
+/** Converts the strict LLM shape into the normal GeneratedGraph shape. */
+export function normaliseLlmGraph(input: LlmGeneratedGraph): GeneratedGraph {
+  return {
+    nodes: input.nodes.map((node) => ({
+      id: node.id,
+      kind: node.kind,
+      label: node.label,
+      parentId: cleanText(node.parentId),
+      props: {
+        replicas: Math.min(64, Math.max(1, node.props.replicas)),
+        region: cleanText(node.props.region),
+        technology: cleanText(node.props.technology),
+        stateful: node.props.stateful || undefined,
+        authRequired: node.props.authRequired || undefined,
+        rateLimited: node.props.rateLimited || undefined,
+        hasDeadLetterQueue: node.props.hasDeadLetterQueue || undefined,
+        maxQueueLength:
+          node.props.maxQueueLength > 0 ? node.props.maxQueueLength : undefined,
+        backupEnabled: node.props.backupEnabled || undefined,
+        autoscaling: node.props.autoscaling || undefined,
+        gpu: cleanText(node.props.gpu),
+        notes: cleanText(node.props.notes),
+      },
+    })),
+    groups: input.groups.map((group) => ({
+      id: group.id,
+      type: group.type,
+      label: group.label,
+    })),
+    edges: input.edges.map((edge) => ({
+      id: edge.id,
+      source: edge.source,
+      target: edge.target,
+      protocol: edge.protocol,
+      async: edge.async,
+      label: cleanText(edge.label),
+    })),
+  }
+}
+
+
+export const emptyGraph = (): Graph => ({
+  schemaVersion: SCHEMA_VERSION,
+  nodes: [],
+  groups: [],
+  edges: [],
+})
+
+export function isNodeKind(value: string): value is NodeKind {
+  return (NODE_KINDS as readonly string[]).includes(value)
+}
