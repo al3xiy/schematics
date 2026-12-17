@@ -22,20 +22,19 @@ import {
 } from "@/components/ui/sheet"
 import { Skeleton } from "@/components/ui/skeleton"
 import { useMediaQuery } from "@/hooks/use-media-query"
-import { Graph, ScaleTier, type Graph as GraphType, type NodeKind, type ScaleTier as Tier } from "@/lib/graph/schema"
+import { Graph, ScaleTier, type Graph as GraphType, type ScaleTier as Tier } from "@/lib/graph/schema"
 import { useGraphStore } from "@/stores/graph-store"
-import { GenerateDialog } from "./generate-dialog"
-import { Palette } from "./palette"
+import { DocumentPane } from "./document-pane"
 import { RightPanel, type RightTab } from "./right-panel"
 import { SignInDialog } from "./sign-in-dialog"
-import { TopBar } from "./top-bar"
+import { TopBar, type ViewMode } from "./top-bar"
 
 const EditorCanvas = dynamic(
   () => import("./canvas").then((module) => module.EditorCanvas),
   {
     ssr: false,
     loading: () => (
-      <div className="flex h-full items-center justify-center bg-sheet">
+      <div className="flex h-full items-center justify-center bg-canvas">
         <Skeleton className="h-full w-full rounded-none" />
       </div>
     ),
@@ -68,22 +67,16 @@ export interface EditorShellProps {
 
 function CanvasSkeleton() {
   return (
-    <div className="flex h-svh w-full flex-col bg-sheet">
-      <div className="flex h-14 items-center justify-between border-b border-rule px-4">
-        <Skeleton className="h-5 w-32 rounded-none" />
-        <Skeleton className="h-8 w-24 rounded-none" />
+    <div className="flex h-svh w-full flex-col bg-canvas">
+      <div className="flex h-14 items-center justify-between border-b border-rule bg-panel px-4">
+        <Skeleton className="h-5 w-32 rounded-md" />
+        <Skeleton className="h-8 w-24 rounded-md" />
       </div>
       <div className="flex flex-1">
-        <div className="hidden w-60 border-r border-rule p-4 md:block">
-          <Skeleton className="mb-4 h-8 w-full rounded-none" />
-          {Array.from({ length: 8 }).map((_, index) => (
-            <Skeleton key={index} className="mb-2 h-7 w-full rounded-none" />
-          ))}
-        </div>
-        <Skeleton className="m-4 h-full flex-1 rounded-none" />
-        <div className="hidden w-80 border-l border-rule p-4 md:block">
-          <Skeleton className="mb-4 h-8 w-full rounded-none" />
-          <Skeleton className="h-32 w-full rounded-none" />
+        <Skeleton className="m-4 h-full flex-1 rounded-xl" />
+        <div className="hidden w-[400px] border-l border-rule bg-panel p-4 md:block">
+          <Skeleton className="mb-4 h-8 w-full rounded-md" />
+          <Skeleton className="h-32 w-full rounded-lg" />
         </div>
       </div>
     </div>
@@ -95,10 +88,7 @@ export function EditorShell({
   initialTitle,
   initialGraph,
   initialTier,
-  initialRevision,
-  initialUpdatedAt,
   isAuthenticated,
-  authorName,
   initialIsPublic = false,
   viewer = false,
   loadDraft = false,
@@ -107,13 +97,11 @@ export function EditorShell({
   const router = useRouter()
   const compact = useMediaQuery("(max-width: 1023px)")
   const [ready, setReady] = useState(false)
-  const [revision, setRevision] = useState(initialRevision)
-  const [lastSavedAt, setLastSavedAt] = useState(initialUpdatedAt)
   const [isPublic, setIsPublic] = useState(initialIsPublic)
-  const [activeTab, setActiveTab] = useState<RightTab>("properties")
+  const [activeTab, setActiveTab] = useState<RightTab>("chat")
+  const [viewMode, setViewMode] = useState<ViewMode>("canvas")
+  const [chatOpen, setChatOpen] = useState(true)
   const [authPrompt, setAuthPrompt] = useState<"save" | "ai" | null>(null)
-  const [generateOpen, setGenerateOpen] = useState(false)
-  const [paletteSheet, setPaletteSheet] = useState(false)
   const [panelSheet, setPanelSheet] = useState(false)
   const [savingExplicit, setSavingExplicit] = useState(false)
 
@@ -122,7 +110,6 @@ export function EditorShell({
   const changeVersion = useRef(0)
   const busy = useRef(false)
   const saveHandlerRef = useRef<() => void>(() => {})
-  const addHandlerRef = useRef<(kind: NodeKind) => void>(() => {})
 
   const graph = useGraphStore((state) => state.graph)
   const title = useGraphStore((state) => state.title)
@@ -188,9 +175,7 @@ export function EditorShell({
     return () => clearTimeout(timer)
   }, [graph, title, tier, ready, persistGuestDraft, isAuthenticated])
 
-  const registerAdd = useCallback((add: (kind: NodeKind) => void) => {
-    addHandlerRef.current = add
-  }, [])
+  const registerAdd = useCallback(() => {}, [])
 
   const handleTogglePublic = async (next: boolean) => {
     if (!designId) return false
@@ -201,6 +186,20 @@ export function EditorShell({
     }
     setIsPublic(result.data.isPublic)
     return true
+  }
+
+  const handleCopyLink = async () => {
+    if (typeof window === "undefined") return
+    const url =
+      designId && isPublic
+        ? `${window.location.origin}/d/${designId}`
+        : window.location.href
+    try {
+      await navigator.clipboard.writeText(url)
+      toast.success("Link copied")
+    } catch {
+      toast.error("Couldn't copy the link.")
+    }
   }
 
   const handleExport = async () => {
@@ -259,8 +258,6 @@ export function EditorShell({
           toast.error(result.error)
           return
         }
-        setRevision(result.data.revision)
-        setLastSavedAt(result.data.updatedAt)
         autosaveCount.current = 0
         state.markSaved()
         toast.success("Saved")
@@ -319,8 +316,6 @@ export function EditorShell({
       }
 
       autosaveCount.current = nextCount
-      setLastSavedAt(result.data.updatedAt)
-      if (snapshot) setRevision(result.data.revision)
       if (versionAtStart === changeVersion.current) {
         useGraphStore.getState().markSaved()
       }
@@ -386,16 +381,53 @@ export function EditorShell({
   if (!ready) return <CanvasSkeleton />
 
   const canvasProps = {
-    author: viewer ? "Shared" : authorName,
-    revision,
-    savedAt: lastSavedAt,
     readOnly: viewer || compact,
     compact,
   }
 
+  const openChat = () => {
+    setChatOpen(true)
+    setActiveTab("chat")
+  }
+
+  const mainView = (
+    <div className="h-full min-h-0 bg-canvas">
+      {viewMode === "document" ? (
+        <DocumentPane readOnly={compact} />
+      ) : viewMode === "both" ? (
+        <div className="grid h-full min-h-0 grid-cols-1 divide-y divide-rule xl:grid-cols-2 xl:divide-x xl:divide-y-0">
+          <EditorCanvas
+            {...canvasProps}
+            onRegisterAdd={registerAdd}
+            onOpenChat={openChat}
+            onCopyLink={handleCopyLink}
+            onExplainNode={(id) => {
+              useGraphStore.getState().setSelection({ type: "node", id })
+              setChatOpen(true)
+              setActiveTab("tradeoffs")
+            }}
+          />
+          <DocumentPane readOnly={compact} />
+        </div>
+      ) : (
+        <EditorCanvas
+          {...canvasProps}
+          onRegisterAdd={registerAdd}
+          onOpenChat={openChat}
+          onCopyLink={handleCopyLink}
+          onExplainNode={(id) => {
+            useGraphStore.getState().setSelection({ type: "node", id })
+            setChatOpen(true)
+            setActiveTab("tradeoffs")
+          }}
+        />
+      )}
+    </div>
+  )
+
   if (viewer) {
     return (
-      <div className="flex h-svh flex-col overflow-hidden bg-sheet">
+      <div className="flex h-svh flex-col overflow-hidden bg-canvas">
         <TopBar
           viewer
           compact={compact}
@@ -403,16 +435,21 @@ export function EditorShell({
           designId={designId}
           isPublic={isPublic}
           saving={false}
+          viewMode={viewMode}
+          onViewModeChange={setViewMode}
+          chatOpen={false}
+          onToggleChat={() => {}}
           onSave={() => {}}
           onTogglePublic={handleTogglePublic}
           onExport={handleExport}
-          onGenerate={() => {}}
         />
         <div className="min-h-0 flex-1">
           {compact ? (
             <>
               <div className="flex items-center justify-between gap-3 border-b border-rule px-4 py-2">
-                <span className="caption">Editing works best on a larger screen.</span>
+                <span className="text-[12px] text-graphite">
+                  Editing works best on a larger screen.
+                </span>
                 <Button variant="outline" size="sm" onClick={() => setPanelSheet(true)}>
                   Review
                 </Button>
@@ -421,17 +458,14 @@ export function EditorShell({
                 <EditorCanvas
                   {...canvasProps}
                   onRegisterAdd={registerAdd}
-                  onExplainNode={(id) => {
-                    useGraphStore.getState().setSelection({ type: "node", id })
-                    setPanelSheet(true)
-                  }}
+                  onCopyLink={handleCopyLink}
                 />
               </div>
               <Sheet open={panelSheet} onOpenChange={setPanelSheet}>
                 <SheetContent side="right" className="w-[360px] max-w-[92vw] p-0">
                   <SheetHeader className="sr-only">
-                    <SheetTitle>Panel</SheetTitle>
-                    <SheetDescription>Read-only properties and review.</SheetDescription>
+                    <SheetTitle>Review</SheetTitle>
+                    <SheetDescription>Read-only review and properties.</SheetDescription>
                   </SheetHeader>
                   <RightPanel
                     activeTab="review"
@@ -446,10 +480,10 @@ export function EditorShell({
           ) : (
             <ResizablePanelGroup orientation="horizontal">
               <ResizablePanel defaultSize="70" minSize={360}>
-                <EditorCanvas {...canvasProps} onRegisterAdd={registerAdd} />
+                {mainView}
               </ResizablePanel>
-              <ResizableHandle />
-              <ResizablePanel defaultSize={340} minSize={280} maxSize={400}>
+              <ResizableHandle withHandle />
+              <ResizablePanel defaultSize={360} minSize={280} maxSize={440}>
                 <RightPanel
                   activeTab={activeTab}
                   onTabChange={setActiveTab}
@@ -471,45 +505,47 @@ export function EditorShell({
     )
   }
 
-  const rightPanel = (
-    <RightPanel
-      activeTab={activeTab}
-      onTabChange={setActiveTab}
-      isAuthenticated={isAuthenticated}
-      designId={designId}
-      onRequireAuth={() => setAuthPrompt("ai")}
-      readOnly={compact}
-    />
-  )
-
   return (
-    <div className="flex h-svh flex-col overflow-hidden bg-sheet">
+    <div className="flex h-svh flex-col overflow-hidden bg-canvas">
       <TopBar
         compact={compact}
         isAuthenticated={isAuthenticated}
         designId={designId}
         isPublic={isPublic}
         saving={savingExplicit}
+        viewMode={viewMode}
+        onViewModeChange={setViewMode}
+        chatOpen={chatOpen}
+        onToggleChat={() => setChatOpen((open) => !open)}
         onSave={handleSave}
         onTogglePublic={handleTogglePublic}
         onExport={handleExport}
-        onGenerate={() => {
-          if (!isAuthenticated) {
-            setAuthPrompt("ai")
-            return
-          }
-          setGenerateOpen(true)
-        }}
       />
 
       {compact ? (
         <div className="flex items-center justify-between gap-3 border-b border-rule px-4 py-2">
-          <span className="caption">Editing works best on a larger screen.</span>
+          <span className="text-[12px] text-graphite">
+            Editing works best on a larger screen.
+          </span>
           <div className="flex gap-2">
-            <Button variant="outline" size="sm" onClick={() => setPaletteSheet(true)}>
-              Components
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                setActiveTab("chat")
+                setPanelSheet(true)
+              }}
+            >
+              AI Chat
             </Button>
-            <Button variant="outline" size="sm" onClick={() => setPanelSheet(true)}>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                setActiveTab("review")
+                setPanelSheet(true)
+              }}
+            >
               Review
             </Button>
           </div>
@@ -518,60 +554,42 @@ export function EditorShell({
 
       <div className="min-h-0 flex-1">
         {compact ? (
-          <EditorCanvas
-            {...canvasProps}
-            onRegisterAdd={registerAdd}
-            onExplainNode={(id) => {
-              useGraphStore.getState().setSelection({ type: "node", id })
-              setPanelSheet(true)
-            }}
-          />
-        ) : (
+          mainView
+        ) : chatOpen ? (
           <ResizablePanelGroup orientation="horizontal">
-            <ResizablePanel defaultSize="20" minSize={200} maxSize={400}>
-              <Palette onAdd={(kind) => addHandlerRef.current(kind)} />
+            <ResizablePanel defaultSize="72" minSize={420}>
+              {mainView}
             </ResizablePanel>
-            <ResizableHandle />
-            <ResizablePanel defaultSize="56" minSize={360}>
-              <EditorCanvas
-                {...canvasProps}
-                onRegisterAdd={registerAdd}
-                onExplainNode={(id) => {
-                  useGraphStore.getState().setSelection({ type: "node", id })
-                  setActiveTab("tradeoffs")
-                }}
+            <ResizableHandle withHandle />
+            <ResizablePanel defaultSize={400} minSize={320} maxSize={480}>
+              <RightPanel
+                activeTab={activeTab}
+                onTabChange={setActiveTab}
+                isAuthenticated={isAuthenticated}
+                designId={designId}
+                onRequireAuth={() => setAuthPrompt("ai")}
+                readOnly={compact}
               />
             </ResizablePanel>
-            <ResizableHandle />
-            <ResizablePanel defaultSize="24" minSize={280} maxSize={400}>
-              {rightPanel}
-            </ResizablePanel>
           </ResizablePanelGroup>
+        ) : (
+          mainView
         )}
       </div>
 
-      <Sheet open={paletteSheet} onOpenChange={setPaletteSheet}>
-        <SheetContent side="left" className="w-[320px] max-w-[92vw] p-0">
-          <SheetHeader className="sr-only">
-            <SheetTitle>Components</SheetTitle>
-            <SheetDescription>Read-only component catalog.</SheetDescription>
-          </SheetHeader>
-          <Palette onAdd={() => {}} disabled />
-        </SheetContent>
-      </Sheet>
-
       <Sheet open={panelSheet} onOpenChange={setPanelSheet}>
-        <SheetContent side="right" className="w-[360px] max-w-[92vw] p-0">
+        <SheetContent side="right" className="w-[380px] max-w-[92vw] p-0">
           <SheetHeader className="sr-only">
             <SheetTitle>Panel</SheetTitle>
-            <SheetDescription>Read-only properties and review.</SheetDescription>
+            <SheetDescription>AI chat, properties and review.</SheetDescription>
           </SheetHeader>
           <RightPanel
-            activeTab="review"
-            onTabChange={() => {}}
+            activeTab={activeTab}
+            onTabChange={setActiveTab}
             isAuthenticated={isAuthenticated}
             designId={designId}
-            readOnly
+            onRequireAuth={() => setAuthPrompt("ai")}
+            readOnly={compact}
           />
         </SheetContent>
       </Sheet>
@@ -580,19 +598,6 @@ export function EditorShell({
         open={authPrompt !== null}
         onOpenChange={(open) => !open && setAuthPrompt(null)}
         reason={authPrompt ?? "ai"}
-      />
-      <GenerateDialog
-        open={generateOpen}
-        onOpenChange={setGenerateOpen}
-        onApply={(graph) => {
-          const state = useGraphStore.getState()
-          state.setGraph(graph)
-          state.setSelection(null)
-          state.clearHighlight()
-          setTimeout(() => {
-            window.dispatchEvent(new CustomEvent("schematics:fit-view"))
-          }, 120)
-        }}
       />
     </div>
   )

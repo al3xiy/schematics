@@ -16,11 +16,11 @@ const jost = Jost({
 
 export const metadata: Metadata = {
   title: {
-    default: "Schematics — draw the system, find what breaks",
+    default: "Schematics — describe the product, get the architecture",
     template: "%s · Schematics",
   },
   description:
-    "A canvas for software architecture. Place components, connect them, and review single points of failure, missing caches and open boundaries.",
+    "An AI architecture canvas. Describe the product in AI chat and get a complete system diagram, then edit, document, review and export it.",
 }
 
 export default function RootLayout({

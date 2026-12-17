@@ -94,3 +94,46 @@ Assumptions and deviations made while building Schematics 0.0.1. Newest last.
   editing on touch screens.
 - AI actions are hidden or replaced with a sign-in prompt for guests. Guests can
   still draw, review deterministically, undo/redo and keep a local draft.
+
+## 2026-12-17 — Eraser-style pivot (AI chat, dark canvas, nested containers)
+
+- The product direction changed from the light "drafting sheet" editor to an
+  Eraser-style AI architecture canvas. The editor and app chrome now use a dark
+  theme (dark canvas, panel, elevated surfaces, coloured node borders). The
+  print PDF keeps its light, printable drafting-sheet layout.
+- Eraser research summary: Eraser uses a full-screen canvas editor with a
+  `Document | Both | Canvas` top toggle, a left floating toolbar, persistent
+  right-hand AI chat with credit usage and a prompt composer, freeform JSON
+  diagrams made of shapes/icons/groups/relationships, nested containers,
+  per-element colour, connector labels/styles and daily AI credit limits. The
+  app mirrors that workflow; collaboration, billing/Upgrade, file/image upload,
+  MCP/API, Git sync, live data sources and non-architecture diagram types remain
+  out of scope.
+- Schema additions are backwards-compatible within `schemaVersion: 1`:
+  `trigger`, `search-api`, `llm-provider`, `email` and `inbox` node kinds;
+  `container` group type; optional `color` on nodes and groups; optional
+  `parentId` on groups for nested containers; optional markdown
+  `document` on the graph. Layout and flow-adapter were extended recursively to
+  support nested groups on the 16px grid.
+- `GraphNode.color`/`GraphGroup.color` and `Graph.document` are optional so old
+  saved designs keep validating. `LlmGeneratedGraph` adds required `title`,
+  `summary`, node/group `color` (with `auto`) and group `parentId` (empty string
+  for none), normalised to the optional schema fields after generation.
+- AI chat uses `POST /api/ai/chat` with `currentGraph` for iterative edits and
+  `GET /api/ai/quota` for the credit display. Generation uses the same per-user
+  daily quota as the existing generate endpoint. Chat messages are local to the
+  editor session; chat history is not persisted in the database.
+- Groq's strict structured-output path with `gpt-oss-120b` truncated the graph
+  at `maxOutputTokens: 4500` during a live generation test. The generation cap
+  was raised to `12000`, and a live test then produced a valid nested, coloured
+  graph. This is documented so future schema growth re-checks the cap.
+- The editor's title block was removed from the canvas to match the Eraser
+  layout; the title/scale/date/revision block is still rendered in exported PDFs.
+- Added a fifth template, `daily-research-agent`, recreating the reference
+  architecture (nested Next.js app / Agent Loop containers, cron trigger,
+  Serper/Tavily, Groq, Resend, inbox, Neon Postgres via Drizzle). The landing
+  hero now renders this template as its live drawing.
+- The editor removed the permanent left palette column in favour of Eraser's
+  floating vertical toolbar plus a toggleable components popover; drag-and-drop
+  and click-to-add from the palette still work. Document mode is an editable
+  markdown pane; Both mode splits canvas and document.

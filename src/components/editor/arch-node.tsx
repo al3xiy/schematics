@@ -9,15 +9,23 @@ import type { ArchFlowNode } from "@/lib/graph/flow-adapter"
 export function ArchNode({ data }: NodeProps<ArchFlowNode>) {
   const entry = CATALOG[data.kind]
   if (!entry) return null
+  const subtitle = data.technology || null
 
   return (
-    <div className="arch-node" data-highlight={data.highlight ?? undefined}>
+    <div
+      className="arch-node"
+      data-kind={data.kind}
+      data-color={data.color}
+      data-highlight={data.highlight ?? undefined}
+    >
       <Handle type="target" position={Position.Left} id="in" />
-      <Icon icon={entry.icon} size={18} className="arch-node__icon" />
-      <div className="flex min-w-0 flex-col">
+      <span className="arch-node__icon">
+        <Icon icon={entry.icon} size={18} />
+      </span>
+      <span className="arch-node__text">
         <span className="arch-node__label">{data.label}</span>
-        <span className="arch-node__kind">{entry.label}</span>
-      </div>
+        {subtitle ? <span className="arch-node__kind">{subtitle}</span> : null}
+      </span>
       {data.props.replicas > 1 ? (
         <span className="arch-node__replicas" aria-label={`${data.props.replicas} replicas`}>
           ×{data.props.replicas}

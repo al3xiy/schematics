@@ -4,7 +4,6 @@ import {
   Background,
   BackgroundVariant,
   ConnectionLineType,
-  MiniMap,
   Panel,
   ReactFlow,
   ReactFlowProvider,
@@ -12,7 +11,18 @@ import {
   type NodeChangeset,
 } from "@xyflow/react"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
-import { Minus, Plus, Search } from "lucide-react"
+import {
+  Boxes,
+  Copy,
+  Frame,
+  LayoutGrid,
+  MessageSquare,
+  Minus,
+  Plus,
+  Redo2,
+  Search,
+  Undo2,
+} from "lucide-react"
 import { toast } from "sonner"
 
 import { Icon } from "@/components/icon"
@@ -52,18 +62,17 @@ import { isNodeKind, type GroupType, type NodeKind } from "@/lib/graph/schema"
 import { useGraphStore } from "@/stores/graph-store"
 import { ArchNode } from "./arch-node"
 import { GroupNode } from "./group-node"
-import { TitleBlock } from "./title-block"
+import { Palette } from "./palette"
 
 const nodeTypes = { arch: ArchNode, groupNode: GroupNode }
 
 interface CanvasProps {
-  author: string
-  revision: number
-  savedAt: string | Date
   readOnly?: boolean
   compact?: boolean
   onExplainNode?: (nodeId: string) => void
   onRegisterAdd?: (add: (kind: NodeKind) => void) => void
+  onOpenChat?: () => void
+  onCopyLink?: () => void
 }
 
 interface ContextTarget {
@@ -76,8 +85,8 @@ function CanvasControls() {
   const { zoomIn, zoomOut, fitView } = useReactFlow()
 
   return (
-    <Panel position="bottom-left" className="!m-4">
-      <div className="flex flex-col overflow-hidden border border-rule-strong bg-sheet">
+    <Panel position="bottom-left" className="!m-3">
+      <div className="flex flex-col overflow-hidden rounded-lg border border-rule-strong bg-panel">
         <Tooltip>
           <TooltipTrigger asChild>
             <Button
@@ -85,6 +94,7 @@ function CanvasControls() {
               size="icon-sm"
               onClick={() => void zoomIn()}
               aria-label="Zoom in"
+              className="rounded-none"
             >
               <Icon icon={Plus} />
             </Button>
@@ -98,7 +108,7 @@ function CanvasControls() {
               size="icon-sm"
               onClick={() => void zoomOut()}
               aria-label="Zoom out"
-              className="border-t border-rule"
+              className="rounded-none border-t border-rule"
             >
               <Icon icon={Minus} />
             </Button>
@@ -110,9 +120,9 @@ function CanvasControls() {
             <Button
               variant="ghost"
               size="icon-sm"
-              onClick={() => void fitView({ padding: 32, maxZoom: 1 })}
+              onClick={() => void fitView({ padding: 40, maxZoom: 1 })}
               aria-label="Fit view"
-              className="border-t border-rule"
+              className="rounded-none border-t border-rule"
             >
               <Icon icon={Search} />
             </Button>
@@ -140,22 +150,22 @@ function groupAtPosition(
 }
 
 function CanvasInner({
-  author,
-  revision,
-  savedAt,
   readOnly = false,
   compact = false,
   onExplainNode,
   onRegisterAdd,
+  onOpenChat,
+  onCopyLink,
 }: CanvasProps) {
   const wrapperRef = useRef<HTMLDivElement>(null)
   const graph = useGraphStore((state) => state.graph)
   const selection = useGraphStore((state) => state.selection)
   const highlight = useGraphStore((state) => state.highlight)
-  const title = useGraphStore((state) => state.title)
-  const tier = useGraphStore((state) => state.scaleTier)
+  const past = useGraphStore((state) => state.past)
+  const future = useGraphStore((state) => state.future)
   const { screenToFlowPosition, fitView } = useReactFlow()
   const [commandOpen, setCommandOpen] = useState(false)
+  const [paletteOpen, setPaletteOpen] = useState(false)
   const [contextTarget, setContextTarget] = useState<ContextTarget | null>(null)
   const [layoutAnimating, setLayoutAnimating] = useState(false)
 
@@ -224,6 +234,18 @@ function CanvasInner({
     [screenToFlowPosition],
   )
 
+  const addGroupAtCenter = useCallback(() => {
+    const rect = wrapperRef.current?.getBoundingClientRect()
+    if (!rect) return
+    const point = screenToFlowPosition({
+      x: rect.left + rect.width / 2,
+      y: rect.top + rect.height / 2,
+    })
+    useGraphStore
+      .getState()
+      .addGroup("container", { x: point.x - 240, y: point.y - 160 })
+  }, [screenToFlowPosition])
+
   useEffect(() => {
     onRegisterAdd?.(addAtCenter)
   }, [addAtCenter, onRegisterAdd])
@@ -241,7 +263,7 @@ function CanvasInner({
 
   useEffect(() => {
     const timer = setTimeout(() => {
-      void fitView({ padding: 32, maxZoom: 1 })
+      void fitView({ padding: 40, maxZoom: 1 })
     }, 60)
     return () => clearTimeout(timer)
   }, [fitView])
@@ -251,10 +273,10 @@ function CanvasInner({
       setLayoutAnimating(true)
       useGraphStore.getState().applyLayout()
       setTimeout(() => setLayoutAnimating(false), 380)
-      setTimeout(() => void fitView({ padding: 32, maxZoom: 1, duration: 300 }), 60)
+      setTimeout(() => void fitView({ padding: 40, maxZoom: 1, duration: 300 }), 60)
     }
     const fit = () => {
-      setTimeout(() => void fitView({ padding: 32, maxZoom: 1, duration: 300 }), 80)
+      setTimeout(() => void fitView({ padding: 40, maxZoom: 1, duration: 300 }), 120)
     }
     window.addEventListener("schematics:auto-layout", handler)
     window.addEventListener("schematics:fit-view", fit)
@@ -270,9 +292,16 @@ function CanvasInner({
       const state = useGraphStore.getState()
       const group = state.graph.groups.find((candidate) => candidate.id === change.id)
       if (group) {
+        const parent = group.parentId
+          ? state.graph.groups.find((candidate) => candidate.id === group.parentId)
+          : undefined
+        const nextAbsolute = {
+          x: change.position.x + (parent?.position.x ?? 0),
+          y: change.position.y + (parent?.position.y ?? 0),
+        }
         const delta = {
-          x: change.position.x - group.position.x,
-          y: change.position.y - group.position.y,
+          x: nextAbsolute.x - group.position.x,
+          y: nextAbsolute.y - group.position.y,
         }
         if (delta.x !== 0 || delta.y !== 0) {
           state.moveGroupBy(group.id, delta)
@@ -369,7 +398,7 @@ function CanvasInner({
     setLayoutAnimating(true)
     useGraphStore.getState().applyLayout()
     setTimeout(() => setLayoutAnimating(false), 380)
-    setTimeout(() => void fitView({ padding: 32, maxZoom: 1, duration: 300 }), 60)
+    setTimeout(() => void fitView({ padding: 40, maxZoom: 1, duration: 300 }), 60)
   }
 
   const flow = (
@@ -383,7 +412,6 @@ function CanvasInner({
       }}
       onContextMenu={readOnly ? undefined : handleContextMenu}
     >
-      <div className="pointer-events-none absolute inset-4 z-10 border border-rule-strong" />
       <ReactFlow
         nodes={nodes}
         edges={edges}
@@ -414,11 +442,11 @@ function CanvasInner({
           }
         }}
         connectionLineType={ConnectionLineType.SmoothStep}
-        connectionLineStyle={{ stroke: "#1C2430", strokeWidth: 1 }}
+        connectionLineStyle={{ stroke: "#8b93a1", strokeWidth: 1.4 }}
         snapToGrid
         snapGrid={[16, 16]}
         fitView
-        fitViewOptions={{ padding: 32, maxZoom: 1 }}
+        fitViewOptions={{ padding: 40, maxZoom: 1 }}
         minZoom={0.2}
         maxZoom={2}
         nodesDraggable={!readOnly}
@@ -429,53 +457,172 @@ function CanvasInner({
         zoomOnScroll
         proOptions={{ hideAttribution: true }}
         defaultEdgeOptions={{ type: "smoothstep" }}
+        className="eraser-canvas"
       >
         <Background
-          id="minor"
-          variant={BackgroundVariant.Lines}
-          gap={16}
-          lineWidth={1}
-          color="#E3E7EC"
-        />
-        <Background
-          id="major"
-          variant={BackgroundVariant.Lines}
-          gap={80}
-          lineWidth={1}
-          color="rgba(197, 204, 213, 0.6)"
+          id="dots"
+          variant={BackgroundVariant.Dots}
+          gap={24}
+          size={1}
+          color="#2c3037"
         />
         <CanvasControls />
-        {!compact ? (
-          <MiniMap
-            position="top-right"
-            pannable={false}
-            zoomable={false}
-            className="!m-4"
-            style={{ width: 160, height: 100 }}
-            nodeColor="#C5CCD5"
-            nodeStrokeColor="#55606E"
-            nodeStrokeWidth={1}
-            nodeBorderRadius={0}
-            maskColor="rgba(255, 255, 255, 0.72)"
-          />
+        {!compact && !readOnly ? (
+          <Panel position="top-left" className="!m-0">
+            <div className="flex items-start gap-2">
+              <div className="mt-4 ml-4 flex flex-col gap-1 rounded-xl border border-rule-strong bg-panel/95 p-1.5 shadow-xl backdrop-blur">
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <Button
+                      variant="ghost"
+                      size="icon-sm"
+                      aria-label="AI chat"
+                      onClick={() => {
+                        onOpenChat?.()
+                        setTimeout(
+                          () => window.dispatchEvent(new CustomEvent("schematics:focus-chat")),
+                          60,
+                        )
+                      }}
+                      className="rounded-lg"
+                    >
+                      <Icon icon={MessageSquare} />
+                    </Button>
+                  </TooltipTrigger>
+                  <TooltipContent side="right">AI chat</TooltipContent>
+                </Tooltip>
+                <span className="mx-1 h-px bg-rule" aria-hidden="true" />
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <Button
+                      variant="ghost"
+                      size="icon-sm"
+                      aria-label="Add component"
+                      onClick={() => setCommandOpen(true)}
+                      className="rounded-lg"
+                    >
+                      <Icon icon={Plus} />
+                    </Button>
+                  </TooltipTrigger>
+                  <TooltipContent side="right">Add component</TooltipContent>
+                </Tooltip>
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <Button
+                      variant={paletteOpen ? "secondary" : "ghost"}
+                      size="icon-sm"
+                      aria-label="Components"
+                      onClick={() => setPaletteOpen((open) => !open)}
+                      className="rounded-lg"
+                    >
+                      <Icon icon={Boxes} />
+                    </Button>
+                  </TooltipTrigger>
+                  <TooltipContent side="right">Components</TooltipContent>
+                </Tooltip>
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <Button
+                      variant="ghost"
+                      size="icon-sm"
+                      aria-label="Add container"
+                      onClick={addGroupAtCenter}
+                      className="rounded-lg"
+                    >
+                      <Icon icon={Frame} />
+                    </Button>
+                  </TooltipTrigger>
+                  <TooltipContent side="right">Add container</TooltipContent>
+                </Tooltip>
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <Button
+                      variant="ghost"
+                      size="icon-sm"
+                      aria-label="Auto-layout"
+                      onClick={applyLayout}
+                      className="rounded-lg"
+                    >
+                      <Icon icon={LayoutGrid} />
+                    </Button>
+                  </TooltipTrigger>
+                  <TooltipContent side="right">Auto-layout</TooltipContent>
+                </Tooltip>
+                <span className="mx-1 h-px bg-rule" aria-hidden="true" />
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <Button
+                      variant="ghost"
+                      size="icon-sm"
+                      aria-label="Undo"
+                      disabled={past.length === 0}
+                      onClick={() => useGraphStore.getState().undo()}
+                      className="rounded-lg"
+                    >
+                      <Icon icon={Undo2} />
+                    </Button>
+                  </TooltipTrigger>
+                  <TooltipContent side="right">Undo</TooltipContent>
+                </Tooltip>
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <Button
+                      variant="ghost"
+                      size="icon-sm"
+                      aria-label="Redo"
+                      disabled={future.length === 0}
+                      onClick={() => useGraphStore.getState().redo()}
+                      className="rounded-lg"
+                    >
+                      <Icon icon={Redo2} />
+                    </Button>
+                  </TooltipTrigger>
+                  <TooltipContent side="right">Redo</TooltipContent>
+                </Tooltip>
+              </div>
+              {paletteOpen ? (
+                <div className="mt-4 h-[min(520px,calc(100vh-120px))] w-60 overflow-hidden rounded-xl border border-rule-strong bg-panel shadow-2xl">
+                  <Palette
+                    onAdd={(kind) => {
+                      addAtCenter(kind)
+                      setPaletteOpen(false)
+                    }}
+                  />
+                </div>
+              ) : null}
+            </div>
+          </Panel>
         ) : null}
         {graph.nodes.length === 0 && graph.groups.length === 0 ? (
-          <Panel position="top-center" className="!mt-24">
-            <p className="caption bg-sheet px-3 py-2">
-              {readOnly
-                ? "This sheet is empty."
-                : "Drag a component onto the sheet, or press ⌘K."}
-            </p>
+          <Panel position="top-center" className="!mt-28">
+            <div className="flex max-w-sm flex-col items-center gap-1.5 rounded-xl border border-rule-strong bg-panel/90 px-5 py-4 text-center">
+              <p className="text-[13px] leading-5 font-medium text-ink">
+                {readOnly ? "This diagram is empty." : "Start from a sentence."}
+              </p>
+              <p className="text-[12px] leading-5 text-graphite">
+                {readOnly
+                  ? "Nothing has been drawn on this diagram yet."
+                  : "Describe the product in AI chat on the right, or press + to place a component."}
+              </p>
+            </div>
+          </Panel>
+        ) : null}
+        {!compact ? (
+          <Panel position="bottom-center" className="!mb-3">
+            <div className="flex items-center gap-1 rounded-xl border border-rule-strong bg-panel/95 p-1 shadow-xl backdrop-blur">
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={onCopyLink}
+                className="h-8 gap-2 rounded-lg px-3 text-[12px]"
+              >
+                <Icon icon={Copy} size={14} />
+                Copy link
+              </Button>
+            </div>
           </Panel>
         ) : null}
       </ReactFlow>
-      <TitleBlock
-        title={title}
-        tier={tier}
-        revision={revision}
-        savedAt={savedAt}
-        author={author}
-      />
     </div>
   )
 
@@ -519,7 +666,7 @@ function CanvasInner({
                 variant="destructive"
                 onSelect={() => useGraphStore.getState().removeNode(contextTarget.id!)}
               >
-                Delete boundary
+                Delete container
               </ContextMenuItem>
             ) : null}
 
@@ -540,7 +687,7 @@ function CanvasInner({
                 <ContextMenuItem onSelect={applyLayout}>Auto-layout</ContextMenuItem>
                 <ContextMenuSeparator />
                 <ContextMenuSub>
-                  <ContextMenuSubTrigger>Add boundary</ContextMenuSubTrigger>
+                  <ContextMenuSubTrigger>Add container</ContextMenuSubTrigger>
                   <ContextMenuSubContent>
                     {Object.values(GROUP_CATALOG).map((group) => (
                       <ContextMenuItem
@@ -577,25 +724,25 @@ function CanvasInner({
           <CommandList>
             <CommandEmpty>No components found.</CommandEmpty>
             {CATEGORY_ORDER.map((category) => {
-            const entries = Object.values(CATALOG).filter(
-              (entry) => entry.category === category,
-            )
-            if (entries.length === 0) return null
-            return (
-              <CommandGroup key={category} heading={category}>
-                {entries.map((entry) => (
-                  <CommandItem
-                    key={entry.kind}
-                    value={`${entry.label} ${entry.kind} ${entry.description}`}
-                    onSelect={() => addAtCenter(entry.kind)}
-                  >
-                    <Icon icon={entry.icon} />
-                    <span>{entry.label}</span>
-                    <span className="ml-auto text-[11px] text-graphite">
-                      {entry.kind}
-                    </span>
-                  </CommandItem>
-                ))}
+              const entries = Object.values(CATALOG).filter(
+                (entry) => entry.category === category,
+              )
+              if (entries.length === 0) return null
+              return (
+                <CommandGroup key={category} heading={category}>
+                  {entries.map((entry) => (
+                    <CommandItem
+                      key={entry.kind}
+                      value={`${entry.label} ${entry.kind} ${entry.description}`}
+                      onSelect={() => addAtCenter(entry.kind)}
+                    >
+                      <Icon icon={entry.icon} />
+                      <span>{entry.label}</span>
+                      <span className="ml-auto text-[11px] text-graphite">
+                        {entry.kind}
+                      </span>
+                    </CommandItem>
+                  ))}
                 </CommandGroup>
               )
             })}

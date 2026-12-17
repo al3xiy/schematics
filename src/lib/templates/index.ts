@@ -1,6 +1,7 @@
 import type { Graph, ScaleTier } from "@/lib/graph/schema"
 import { agentWithTools } from "./agent-with-tools"
 import { classicWebApp } from "./classic-web-app"
+import { dailyResearchAgent } from "./daily-research-agent"
 import { ragChatbot } from "./rag-chatbot"
 import { vllmOnKubernetes } from "./vllm-on-kubernetes"
 
@@ -40,6 +41,13 @@ export const TEMPLATES: Template[] = [
     description: "GPU inference behind a gateway inside a cluster boundary",
     tier: "1m",
     graph: vllmOnKubernetes,
+  },
+  {
+    slug: "daily-research-agent",
+    title: "Daily research agent",
+    description: "Next.js agent loop with search APIs, Groq, Resend and Postgres",
+    tier: "10k",
+    graph: dailyResearchAgent,
   },
 ]
 

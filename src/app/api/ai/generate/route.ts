@@ -43,8 +43,13 @@ export async function POST(request: Request) {
   }
 
   try {
-    const graph = await generateArchitecture(parsed.data.prompt, parsed.data.tier)
-    return Response.json({ graph })
+    const result = await generateArchitecture(parsed.data.prompt, parsed.data.tier)
+    return Response.json({
+      graph: result.graph,
+      title: result.title,
+      summary: result.summary,
+      quota: { used: quota.count, limit: quota.limit },
+    })
   } catch (error) {
     const isTimeout =
       error instanceof Error &&

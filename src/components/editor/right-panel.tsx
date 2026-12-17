@@ -1,11 +1,12 @@
 "use client"
 
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { ChatPanel } from "./chat-panel"
 import { PropertiesPanel } from "./properties-panel"
 import { ReviewPanel } from "./review-panel"
 import { TradeoffsPanel } from "./tradeoffs-panel"
 
-export type RightTab = "properties" | "review" | "tradeoffs"
+export type RightTab = "chat" | "properties" | "review" | "tradeoffs"
 
 interface RightPanelProps {
   activeTab: RightTab
@@ -28,32 +29,41 @@ export function RightPanel({
     <Tabs
       value={activeTab}
       onValueChange={(value) => onTabChange(value as RightTab)}
-      className="flex h-full flex-col gap-0 bg-sheet"
+      className="flex h-full flex-col gap-0 bg-panel"
     >
       <TabsList
         variant="line"
-        className="grid h-10 w-full shrink-0 grid-cols-3 justify-stretch rounded-none border-b border-rule bg-transparent p-0"
+        className="grid h-11 w-full shrink-0 grid-cols-4 justify-stretch rounded-none border-b border-rule bg-panel p-0"
       >
         <TabsTrigger
+          value="chat"
+          className="rounded-none px-1 text-[12px] font-normal data-active:font-normal"
+        >
+          AI Chat
+        </TabsTrigger>
+        <TabsTrigger
           value="properties"
-          className="rounded-none px-1 text-[13px] font-normal data-active:font-normal"
+          className="rounded-none px-1 text-[12px] font-normal data-active:font-normal"
         >
           Properties
         </TabsTrigger>
         <TabsTrigger
           value="review"
-          className="rounded-none px-1 text-[13px] font-normal data-active:font-normal"
+          className="rounded-none px-1 text-[12px] font-normal data-active:font-normal"
         >
           Review
         </TabsTrigger>
         <TabsTrigger
           value="tradeoffs"
-          className="rounded-none px-1 text-[13px] font-normal data-active:font-normal"
+          className="rounded-none px-1 text-[12px] font-normal data-active:font-normal"
         >
           Trade-offs
         </TabsTrigger>
       </TabsList>
 
+      <TabsContent value="chat" className="min-h-0 flex-1 overflow-hidden">
+        <ChatPanel isAuthenticated={isAuthenticated} onRequireAuth={onRequireAuth} />
+      </TabsContent>
       <TabsContent value="properties" className="min-h-0 flex-1 overflow-hidden">
         <div className="h-full overflow-y-auto">
           <PropertiesPanel readOnly={readOnly} />

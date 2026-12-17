@@ -19,19 +19,19 @@ export default function LandingPage() {
         <div className="flex flex-col justify-center gap-8 md:col-span-5">
           <div className="flex flex-col gap-6">
             <h1 className="display text-ink">
-              Draw the system.
+              Describe the product.
               <br />
-              Find what breaks.
+              Get the architecture.
             </h1>
             <p className="max-w-[46ch] text-[15px] leading-6 text-graphite">
-              Schematics is a canvas for software architecture. Place components,
-              connect them, and review single points of failure, missing caches and
-              open boundaries.
+              Schematics is an AI architecture canvas. Chat with AI to build a full
+              system diagram, edit it on the canvas, document the decisions, and
+              review single points of failure, missing caches and open boundaries.
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-3">
             <Button asChild>
-              <Link href="/design/new">Open the board</Link>
+              <Link href="/design/new">Start with AI</Link>
             </Button>
             <Button asChild variant="outline">
               <Link href="/templates">Browse templates</Link>

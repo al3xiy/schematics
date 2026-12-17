@@ -42,10 +42,11 @@ export default async function DashboardPage() {
       <main className="page-grid flex-1 py-12">
         <div className="flex flex-col justify-between gap-6 border-b border-rule pb-8 md:flex-row md:items-end">
           <div className="flex flex-col gap-2">
-            <h1>Your designs</h1>
+            <h1>Your diagrams</h1>
             <p className="max-w-[52ch] text-graphite">
-              Every saved board keeps its revisions here. Open one to edit, duplicate
-              it as a starting point, or share a read-only link.
+              Every saved architecture keeps its revisions here. Open one to edit with
+              AI or on the canvas, duplicate it as a starting point, or share a
+              read-only link.
             </p>
           </div>
           <div className="flex shrink-0 items-center gap-2">
@@ -55,20 +56,20 @@ export default async function DashboardPage() {
               </Button>
             </form>
             <Button asChild>
-              <Link href="/design/new">Open the board</Link>
+              <Link href="/design/new">New diagram</Link>
             </Button>
           </div>
         </div>
 
         {designs.length === 0 ? (
           <section className="flex flex-col items-start gap-4 py-16">
-            <h2 className="h3">No designs yet.</h2>
+            <h2 className="h3">No diagrams yet.</h2>
             <p className="max-w-[46ch] text-graphite">
-              Start on a blank sheet, or open a template and change it. Nothing is
-              saved until you press Save.
+              Describe a product in AI chat, or open a template and change it. Nothing
+              is saved until you press Save.
             </p>
             <Button asChild>
-              <Link href="/design/new">Open the board</Link>
+              <Link href="/design/new">New diagram</Link>
             </Button>
           </section>
         ) : (
@@ -84,7 +85,7 @@ export default async function DashboardPage() {
             Schematics
           </Link>
           <p className="caption">
-            A drafting sheet for software architecture. Drawn by you, checked by rules.
+            An AI architecture canvas. Describe it, shape it, check it.
           </p>
         </div>
       </footer>

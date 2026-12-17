@@ -2,13 +2,12 @@
 
 import Link from "next/link"
 import { useLayoutEffect, useRef } from "react"
-import { LayoutGrid, Redo2, Undo2 } from "lucide-react"
+import { Download, MessageSquare, PanelRightClose } from "lucide-react"
 
 import { Icon } from "@/components/icon"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import { Kbd } from "@/components/ui/kbd"
 import {
   Select,
   SelectContent,
@@ -28,6 +27,8 @@ import {
 import { useGraphStore } from "@/stores/graph-store"
 import { SharePopover } from "./share-popover"
 
+export type ViewMode = "canvas" | "document" | "both"
+
 interface TopBarProps {
   viewer?: boolean
   compact?: boolean
@@ -35,11 +36,20 @@ interface TopBarProps {
   designId?: string
   isPublic: boolean
   saving: boolean
+  viewMode: ViewMode
+  onViewModeChange: (mode: ViewMode) => void
+  chatOpen: boolean
+  onToggleChat: () => void
   onSave: () => void
   onTogglePublic: (next: boolean) => Promise<boolean>
   onExport: () => void
-  onGenerate: () => void
 }
+
+const VIEW_MODES: { value: ViewMode; label: string }[] = [
+  { value: "document", label: "Document" },
+  { value: "both", label: "Both" },
+  { value: "canvas", label: "Canvas" },
+]
 
 export function TopBar({
   viewer = false,
@@ -48,17 +58,18 @@ export function TopBar({
   designId,
   isPublic,
   saving,
+  viewMode,
+  onViewModeChange,
+  chatOpen,
+  onToggleChat,
   onSave,
   onTogglePublic,
   onExport,
-  onGenerate,
 }: TopBarProps) {
   const title = useGraphStore((state) => state.title)
   const setTitle = useGraphStore((state) => state.setTitle)
   const tier = useGraphStore((state) => state.scaleTier)
   const setTier = useGraphStore((state) => state.setTier)
-  const past = useGraphStore((state) => state.past)
-  const future = useGraphStore((state) => state.future)
   const titleRef = useRef<HTMLInputElement>(null)
   const lastTitleWidth = useRef(0)
 
@@ -72,17 +83,26 @@ export function TopBar({
   }, [title])
 
   return (
-    <header className="flex h-14 shrink-0 items-center justify-between gap-4 border-b border-rule bg-sheet px-4">
-      <div className="flex min-w-0 flex-1 items-center gap-4">
+    <header className="relative flex h-14 shrink-0 items-center justify-between gap-3 border-b border-rule bg-panel px-3">
+      <div className="flex min-w-0 flex-1 items-center gap-2.5">
         <Link
           href="/"
-          className="shrink-0 text-[17px] leading-6 font-normal tracking-[0.01em] text-ink"
+          aria-label="Schematics home"
+          className="flex shrink-0 items-center gap-2"
         >
-          Schematics
+          <span className="grid h-6 w-6 grid-cols-2 gap-0.5 overflow-hidden rounded-[5px] p-0.5">
+            <span className="rounded-[1px] bg-node-blue" />
+            <span className="rounded-[1px] bg-node-red" />
+            <span className="rounded-[1px] bg-node-green" />
+            <span className="rounded-[1px] bg-node-yellow" />
+          </span>
+          <span className="hidden text-[15px] leading-5 font-medium tracking-tight text-ink sm:inline">
+            Schematics
+          </span>
         </Link>
         <span className="h-5 w-px bg-rule" aria-hidden="true" />
         {viewer || compact ? (
-          <h1 className="min-w-0 truncate text-[15px] leading-5 font-normal text-ink">
+          <h1 className="min-w-0 truncate text-[14px] leading-5 font-medium text-ink">
             {title}
           </h1>
         ) : (
@@ -91,15 +111,21 @@ export function TopBar({
             value={title}
             onChange={(event) => setTitle(event.target.value)}
             aria-label="Design title"
-            className="h-8 border-transparent bg-transparent px-2 text-[15px] shadow-none focus-visible:border-rule-strong"
+            className="h-8 max-w-[340px] border-transparent bg-transparent px-2 text-[14px] font-medium shadow-none focus-visible:border-rule-strong"
             maxLength={120}
           />
         )}
         {viewer || compact ? (
-          <Badge variant="outline">{SCALE_TIER_LABELS[tier]}</Badge>
+          <Badge variant="outline" className="hidden md:inline-flex">
+            {SCALE_TIER_LABELS[tier]}
+          </Badge>
         ) : (
           <Select value={tier} onValueChange={(value) => setTier(value as ScaleTier)}>
-            <SelectTrigger size="sm" className="w-32">
+            <SelectTrigger
+              size="sm"
+              aria-label="Scale tier"
+              className="hidden h-7 w-28 border-rule bg-transparent text-[11px] lg:flex"
+            >
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -113,7 +139,32 @@ export function TopBar({
         )}
       </div>
 
-      <div className="flex shrink-0 items-center gap-2">
+      {!viewer && !compact ? (
+        <div
+          className="absolute left-1/2 flex -translate-x-1/2 items-center rounded-lg border border-rule-strong bg-elevated p-0.5"
+          role="tablist"
+          aria-label="View mode"
+        >
+          {VIEW_MODES.map((mode) => (
+            <button
+              key={mode.value}
+              type="button"
+              role="tab"
+              aria-selected={viewMode === mode.value}
+              onClick={() => onViewModeChange(mode.value)}
+              className={`rounded-md px-3 py-1.5 text-[12px] leading-4 transition-colors ${
+                viewMode === mode.value
+                  ? "bg-panel-hover text-ink shadow-sm"
+                  : "text-graphite hover:text-ink"
+              }`}
+            >
+              {mode.label}
+            </button>
+          ))}
+        </div>
+      ) : null}
+
+      <div className="flex shrink-0 items-center gap-1.5">
         {viewer ? (
           <>
             <Button asChild variant="ghost" size="sm">
@@ -131,40 +182,7 @@ export function TopBar({
           ) : null
         ) : (
           <>
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  aria-label="Undo"
-                  disabled={past.length === 0}
-                  onClick={() => useGraphStore.getState().undo()}
-                >
-                  <Icon icon={Undo2} />
-                </Button>
-              </TooltipTrigger>
-              <TooltipContent>
-                Undo <Kbd>⌘Z</Kbd>
-              </TooltipContent>
-            </Tooltip>
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  aria-label="Redo"
-                  disabled={future.length === 0}
-                  onClick={() => useGraphStore.getState().redo()}
-                >
-                  <Icon icon={Redo2} />
-                </Button>
-              </TooltipTrigger>
-              <TooltipContent>
-                Redo <Kbd>⇧⌘Z</Kbd>
-              </TooltipContent>
-            </Tooltip>
-            <span className="mx-1 h-5 w-px bg-rule" aria-hidden="true" />
-            <Button size="sm" onClick={onSave} disabled={saving}>
+            <Button size="sm" onClick={onSave} disabled={saving} className="h-8 px-3">
               {saving ? "Saving" : "Save"}
             </Button>
             <SharePopover
@@ -174,28 +192,35 @@ export function TopBar({
               disabled={!isAuthenticated || !designId}
             />
             {designId ? (
-              <Button variant="outline" size="sm" onClick={onExport}>
-                Export PDF
-              </Button>
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Button
+                    variant="ghost"
+                    size="icon-sm"
+                    onClick={onExport}
+                    aria-label="Export PDF"
+                    className="rounded-lg"
+                  >
+                    <Icon icon={Download} />
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent>Export PDF</TooltipContent>
+              </Tooltip>
             ) : null}
             <Tooltip>
               <TooltipTrigger asChild>
                 <Button
-                  variant="ghost"
+                  variant={chatOpen ? "secondary" : "ghost"}
                   size="icon-sm"
-                  aria-label="Auto-layout"
-                  onClick={() =>
-                    window.dispatchEvent(new CustomEvent("schematics:auto-layout"))
-                  }
+                  aria-label={chatOpen ? "Hide AI chat" : "Show AI chat"}
+                  onClick={onToggleChat}
+                  className="rounded-lg"
                 >
-                  <Icon icon={LayoutGrid} />
+                  <Icon icon={chatOpen ? PanelRightClose : MessageSquare} />
                 </Button>
               </TooltipTrigger>
-              <TooltipContent>Auto-layout</TooltipContent>
+              <TooltipContent>{chatOpen ? "Hide AI chat" : "Show AI chat"}</TooltipContent>
             </Tooltip>
-            <Button size="sm" variant="outline" onClick={onGenerate}>
-              Generate
-            </Button>
           </>
         )}
       </div>

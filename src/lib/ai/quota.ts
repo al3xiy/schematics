@@ -22,6 +22,19 @@ export function quotaMessage(limit: number) {
   return `You've used today's ${limit} AI requests. The limit resets at midnight UTC.`
 }
 
+export async function readAiQuota(
+  userId: string,
+): Promise<{ count: number; limit: number }> {
+  const limit = aiDailyLimit()
+  const day = todayUtc()
+  const [existing] = await db
+    .select({ count: aiUsage.count })
+    .from(aiUsage)
+    .where(and(eq(aiUsage.userId, userId), eq(aiUsage.day, day)))
+    .limit(1)
+  return { count: existing?.count ?? 0, limit }
+}
+
 export async function consumeAiQuota(userId: string): Promise<QuotaResult> {
   const limit = aiDailyLimit()
   const day = todayUtc()

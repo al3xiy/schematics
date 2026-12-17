@@ -44,7 +44,7 @@ export function Palette({ onAdd, disabled = false }: PaletteProps) {
   }, [query])
 
   return (
-    <div className="flex h-full flex-col bg-sheet">
+    <div className="flex h-full flex-col bg-panel">
       <div className="border-b border-rule p-4">
         <div className="relative">
           <Icon
@@ -107,7 +107,7 @@ export function Palette({ onAdd, disabled = false }: PaletteProps) {
       </div>
       <div className="border-t border-rule p-4">
         <p className="caption">
-          Drag onto the sheet or click to place at the centre.
+          Drag onto the canvas or click to place at the centre.
         </p>
       </div>
     </div>

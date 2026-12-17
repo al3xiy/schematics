@@ -43,12 +43,45 @@ describe("templates", () => {
       }
     })
 
+    it(`${template.slug} keeps nested containers inside their parent`, () => {
+      for (const group of template.graph.groups) {
+        if (!group.parentId) continue
+        const parent = template.graph.groups.find(
+          (candidate) => candidate.id === group.parentId,
+        )
+        expect(parent).toBeTruthy()
+        if (!parent) continue
+        expect(group.position.x).toBeGreaterThanOrEqual(parent.position.x)
+        expect(group.position.y).toBeGreaterThanOrEqual(parent.position.y)
+        expect(group.position.x + group.size.width).toBeLessThanOrEqual(
+          parent.position.x + parent.size.width,
+        )
+        expect(group.position.y + group.size.height).toBeLessThanOrEqual(
+          parent.position.y + parent.size.height,
+        )
+      }
+    })
+
     it(`${template.slug} survives auto-layout`, () => {
       const laid = layoutGraph(template.graph)
       expect(laid.nodes).toHaveLength(template.graph.nodes.length)
       for (const node of laid.nodes) {
         expect(Number.isFinite(node.position.x)).toBe(true)
         expect(node.position.x % 16).toBe(0)
+      }
+      for (const group of laid.groups) {
+        if (!group.parentId) continue
+        const parent = laid.groups.find((candidate) => candidate.id === group.parentId)
+        expect(parent).toBeTruthy()
+        if (!parent) continue
+        expect(group.position.x).toBeGreaterThanOrEqual(parent.position.x)
+        expect(group.position.y).toBeGreaterThanOrEqual(parent.position.y)
+        expect(group.position.x + group.size.width).toBeLessThanOrEqual(
+          parent.position.x + parent.size.width,
+        )
+        expect(group.position.y + group.size.height).toBeLessThanOrEqual(
+          parent.position.y + parent.size.height,
+        )
       }
     })
   }

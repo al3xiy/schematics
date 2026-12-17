@@ -20,6 +20,11 @@ export const NODE_KINDS = [
   "inference-server",
   "monitoring",
   "external-service",
+  "trigger",
+  "search-api",
+  "llm-provider",
+  "email",
+  "inbox",
 ] as const
 export const NodeKind = z.enum(NODE_KINDS)
 export type NodeKind = z.infer<typeof NodeKind>
@@ -33,6 +38,18 @@ export const SCALE_TIER_LABELS: Record<ScaleTier, string> = {
   "1m": "1m users",
   "100m": "100m users",
 }
+
+export const ELEMENT_COLORS = [
+  "blue",
+  "green",
+  "yellow",
+  "orange",
+  "purple",
+  "red",
+  "white",
+] as const
+export const ElementColor = z.enum(ELEMENT_COLORS)
+export type ElementColor = z.infer<typeof ElementColor>
 
 export const NodeProps = z
   .object({
@@ -58,11 +75,13 @@ export const GraphNode = z.object({
   label: z.string().min(1).max(60),
   position: z.object({ x: z.number(), y: z.number() }),
   parentId: z.string().optional(),
+  color: ElementColor.optional(),
   props: NodeProps,
 })
 export type GraphNode = z.infer<typeof GraphNode>
 
 export const GROUP_TYPES = [
+  "container",
   "vpc",
   "kubernetes-cluster",
   "region",
@@ -78,6 +97,8 @@ export const GraphGroup = z.object({
   label: z.string().min(1).max(60),
   position: z.object({ x: z.number(), y: z.number() }),
   size: z.object({ width: z.number(), height: z.number() }),
+  parentId: z.string().optional(),
+  color: ElementColor.optional(),
 })
 export type GraphGroup = z.infer<typeof GraphGroup>
 
@@ -110,6 +131,8 @@ export const Graph = z.object({
   nodes: z.array(GraphNode),
   groups: z.array(GraphGroup).default([]),
   edges: z.array(GraphEdge),
+  /** Free-form markdown document shown in Document / Both views. */
+  document: z.string().max(50_000).optional(),
 })
 export type Graph = z.infer<typeof Graph>
 
@@ -120,6 +143,7 @@ export const GeneratedGraph = z.object({
   nodes: z.array(GeneratedNode),
   groups: z.array(GeneratedGroup).default([]),
   edges: z.array(GraphEdge),
+  document: z.string().max(50_000).optional(),
 })
 export type GeneratedGraph = z.infer<typeof GeneratedGraph>
 
@@ -130,6 +154,9 @@ export type GeneratedGraph = z.infer<typeof GeneratedGraph>
  * fills placeholders (empty string, 0, false) and `normaliseLlmGraph` removes
  * them before normal validation.
  */
+export const LlmColor = z.enum([...ELEMENT_COLORS, "auto"])
+export type LlmColor = z.infer<typeof LlmColor>
+
 export const LlmNodeProps = z
   .object({
     replicas: z.number().int().min(1).max(1000),
@@ -153,6 +180,7 @@ export const LlmGeneratedNode = z
     kind: NodeKind,
     label: z.string().min(1).max(60),
     parentId: z.string().max(120),
+    color: LlmColor,
     props: LlmNodeProps,
   })
   .strict()
@@ -162,6 +190,8 @@ export const LlmGeneratedGroup = z
     id: z.string().min(1).max(120),
     type: GroupType,
     label: z.string().min(1).max(60),
+    parentId: z.string().max(120),
+    color: LlmColor,
   })
   .strict()
 
@@ -178,6 +208,8 @@ export const LlmGeneratedEdge = z
 
 export const LlmGeneratedGraph = z
   .object({
+    title: z.string().min(1).max(120),
+    summary: z.string().min(1).max(600),
     nodes: z.array(LlmGeneratedNode),
     groups: z.array(LlmGeneratedGroup),
     edges: z.array(LlmGeneratedEdge),
@@ -190,6 +222,9 @@ const cleanText = (value: string) => {
   return trimmed.length > 0 ? trimmed : undefined
 }
 
+const normaliseColor = (value: LlmColor): ElementColor | undefined =>
+  value === "auto" ? undefined : value
+
 /** Converts the strict LLM shape into the normal GeneratedGraph shape. */
 export function normaliseLlmGraph(input: LlmGeneratedGraph): GeneratedGraph {
   return {
@@ -198,6 +233,7 @@ export function normaliseLlmGraph(input: LlmGeneratedGraph): GeneratedGraph {
       kind: node.kind,
       label: node.label,
       parentId: cleanText(node.parentId),
+      color: normaliseColor(node.color),
       props: {
         replicas: Math.min(64, Math.max(1, node.props.replicas)),
         region: cleanText(node.props.region),
@@ -218,6 +254,8 @@ export function normaliseLlmGraph(input: LlmGeneratedGraph): GeneratedGraph {
       id: group.id,
       type: group.type,
       label: group.label,
+      parentId: cleanText(group.parentId),
+      color: normaliseColor(group.color),
     })),
     edges: input.edges.map((edge) => ({
       id: edge.id,
@@ -229,7 +267,6 @@ export function normaliseLlmGraph(input: LlmGeneratedGraph): GeneratedGraph {
     })),
   }
 }
-
 
 export const emptyGraph = (): Graph => ({
   schemaVersion: SCHEMA_VERSION,

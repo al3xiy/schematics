@@ -4,7 +4,8 @@ import { TemplateList } from "@/components/marketing/template-list"
 
 export const metadata: Metadata = {
   title: "Templates",
-  description: "Starter architectures for a web app, RAG chatbot, agent with tools and vLLM on Kubernetes.",
+  description:
+    "Starter architectures for a web app, RAG chatbot, agent with tools, vLLM on Kubernetes and a daily research agent.",
 }
 
 export default function TemplatesPage() {

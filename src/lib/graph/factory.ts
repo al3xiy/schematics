@@ -67,5 +67,11 @@ export function isGroupType(value: string): value is GroupType {
 }
 
 export function emptyGraph(): Graph {
-  return { schemaVersion: SCHEMA_VERSION, nodes: [], groups: [], edges: [] }
+  return {
+    schemaVersion: SCHEMA_VERSION,
+    nodes: [],
+    groups: [],
+    edges: [],
+    document: "",
+  }
 }

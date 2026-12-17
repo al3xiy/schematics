@@ -29,7 +29,9 @@ import { Textarea } from "@/components/ui/textarea"
 import { CATALOG, GROUP_CATALOG } from "@/lib/graph/catalog"
 import {
   EDGE_PROTOCOLS,
+  ELEMENT_COLORS,
   type EdgeProtocol,
+  type ElementColor,
   type GraphEdge,
   type GraphGroup,
   type GraphNode,
@@ -44,10 +46,13 @@ const optionalText = z
   .optional()
   .or(z.literal(""))
 
+const colorSchema = z.enum([...ELEMENT_COLORS, "auto"])
+
 const nodeFormSchema = z.object({
   label: z.string().trim().min(1, "Give the component a label.").max(60),
   replicas: z.coerce.number().int().min(1).max(64),
   technology: optionalText,
+  color: colorSchema,
   region: optionalText,
   notes: z.string().max(500).optional().or(z.literal("")),
   stateful: z.boolean(),
@@ -71,7 +76,8 @@ const edgeFormSchema = z.object({
 type EdgeFormValues = z.infer<typeof edgeFormSchema>
 
 const groupFormSchema = z.object({
-  label: z.string().trim().min(1, "Give the boundary a label.").max(60),
+  label: z.string().trim().min(1, "Give the container a label.").max(60),
+  color: colorSchema,
   width: z.coerce.number().int().min(160).max(4000),
   height: z.coerce.number().int().min(160).max(4000),
 })
@@ -83,6 +89,7 @@ function nodeToValues(node: GraphNode): NodeFormValues {
     label: node.label,
     replicas: node.props.replicas,
     technology: node.props.technology ?? "",
+    color: node.color ?? "auto",
     region: node.props.region ?? "",
     notes: node.props.notes ?? "",
     stateful: node.props.stateful ?? false,
@@ -149,6 +156,7 @@ function NodeProperties({ node, readOnly }: { node: GraphNode; readOnly: boolean
   const onSubmit = (data: NodeFormValues) => {
     useGraphStore.getState().updateNode(node.id, {
       label: data.label,
+      color: data.color === "auto" ? null : (data.color as ElementColor),
       props: {
         ...node.props,
         replicas: data.replicas,
@@ -231,19 +239,50 @@ function NodeProperties({ node, readOnly }: { node: GraphNode; readOnly: boolean
             />
           </div>
 
-          <FormField
-            control={form.control}
-            name="region"
-            render={({ field }) => (
-              <FormItem>
-                <FormLabel>Region</FormLabel>
-                <FormControl>
-                  <Input placeholder="eu-west-1" {...field} disabled={readOnly} />
-                </FormControl>
-                <FormMessage />
-              </FormItem>
-            )}
-          />
+          <div className="grid grid-cols-2 gap-3">
+            <FormField
+              control={form.control}
+              name="region"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Region</FormLabel>
+                  <FormControl>
+                    <Input placeholder="eu-west-1" {...field} disabled={readOnly} />
+                  </FormControl>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+            <FormField
+              control={form.control}
+              name="color"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Colour</FormLabel>
+                  <Select
+                    value={field.value}
+                    onValueChange={field.onChange}
+                    disabled={readOnly}
+                  >
+                    <FormControl>
+                      <SelectTrigger className="w-full">
+                        <SelectValue />
+                      </SelectTrigger>
+                    </FormControl>
+                    <SelectContent>
+                      <SelectItem value="auto">Auto</SelectItem>
+                      {ELEMENT_COLORS.map((color) => (
+                        <SelectItem key={color} value={color}>
+                          {color}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+          </div>
 
           <div className="flex flex-col gap-1 border-t border-rule pt-3">
             {STATEFUL_KINDS.includes(node.kind) ? (
@@ -534,6 +573,7 @@ function GroupProperties({ group, readOnly }: { group: GraphGroup; readOnly: boo
     resolver: zodResolver(groupFormSchema) as Resolver<GroupFormValues>,
     defaultValues: {
       label: group.label,
+      color: group.color ?? "auto",
       width: group.size.width,
       height: group.size.height,
     },
@@ -542,6 +582,7 @@ function GroupProperties({ group, readOnly }: { group: GraphGroup; readOnly: boo
   useEffect(() => {
     form.reset({
       label: group.label,
+      color: group.color ?? "auto",
       width: group.size.width,
       height: group.size.height,
     })
@@ -551,19 +592,20 @@ function GroupProperties({ group, readOnly }: { group: GraphGroup; readOnly: boo
   const onSubmit = (data: GroupFormValues) => {
     useGraphStore.getState().updateGroup(group.id, {
       label: data.label,
+      color: data.color === "auto" ? null : (data.color as ElementColor),
       size: {
         width: snap(data.width),
         height: snap(data.height),
       },
     })
-    toast.success("Boundary saved")
+    toast.success("Container saved")
   }
 
   return (
     <div className="flex flex-col gap-6 p-4">
       <div className="flex items-center justify-between gap-3">
         <div className="flex flex-col gap-1">
-          <span className="caption">Boundary</span>
+          <span className="caption">Container</span>
           <span className="ui-small text-ink">{GROUP_CATALOG[group.type].label}</span>
         </div>
         <Badge variant="outline">{GROUP_CATALOG[group.type].label}</Badge>
@@ -580,6 +622,35 @@ function GroupProperties({ group, readOnly }: { group: GraphGroup; readOnly: boo
                 <FormControl>
                   <Input {...field} disabled={readOnly} />
                 </FormControl>
+                <FormMessage />
+              </FormItem>
+            )}
+          />
+          <FormField
+            control={form.control}
+            name="color"
+            render={({ field }) => (
+              <FormItem>
+                <FormLabel>Colour</FormLabel>
+                <Select
+                  value={field.value}
+                  onValueChange={field.onChange}
+                  disabled={readOnly}
+                >
+                  <FormControl>
+                    <SelectTrigger className="w-full">
+                      <SelectValue />
+                    </SelectTrigger>
+                  </FormControl>
+                  <SelectContent>
+                    <SelectItem value="auto">Auto</SelectItem>
+                    {ELEMENT_COLORS.map((color) => (
+                      <SelectItem key={color} value={color}>
+                        {color}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
                 <FormMessage />
               </FormItem>
             )}

@@ -5,7 +5,15 @@ import { create } from "zustand"
 import { createEdge, createGroup, createNode, emptyGraph } from "@/lib/graph/factory"
 import { snap } from "@/lib/graph/flow-adapter"
 import { layoutGraph } from "@/lib/graph/layout"
-import { Graph, ScaleTier, NodeKind, NodeProps, GroupType, EdgeProtocol } from "@/lib/graph/schema"
+import {
+  ElementColor,
+  Graph,
+  GroupType,
+  NodeKind,
+  NodeProps,
+  EdgeProtocol,
+  ScaleTier,
+} from "@/lib/graph/schema"
 import type { Severity } from "@/lib/rules/types"
 
 export type GraphSelection =
@@ -33,18 +41,29 @@ interface GraphState {
   setGraph: (graph: Graph, options?: { history?: boolean }) => void
   setTitle: (title: string) => void
   setTier: (tier: ScaleTier) => void
+  setDocument: (document: string) => void
   setDirty: (dirty: boolean) => void
   markSaved: () => void
 
   beginHistory: () => void
   addNode: (kind: NodeKind, position: { x: number; y: number }) => string
   addGroup: (type: GroupType, position: { x: number; y: number }) => string
-  updateNode: (id: string, patch: { label?: string; props?: Partial<NodeProps> }) => void
+  updateNode: (
+    id: string,
+    patch: { label?: string; props?: Partial<NodeProps>; color?: ElementColor | null },
+  ) => void
   setNodePosition: (id: string, position: { x: number; y: number }) => void
   setGroupPosition: (id: string, position: { x: number; y: number }) => void
   moveGroupBy: (id: string, delta: { x: number; y: number }) => void
   setParent: (nodeId: string, groupId: string | null) => void
-  updateGroup: (id: string, patch: { label?: string; size?: { width: number; height: number } }) => void
+  updateGroup: (
+    id: string,
+    patch: {
+      label?: string
+      size?: { width: number; height: number }
+      color?: ElementColor | null
+    },
+  ) => void
   updateEdge: (
     id: string,
     patch: { protocol?: EdgeProtocol; async?: boolean; label?: string },
@@ -75,6 +94,21 @@ function withHistory(state: GraphState, graph: Graph) {
   }
 }
 
+function descendantGroups(groups: Graph["groups"], rootId: string): Set<string> {
+  const result = new Set<string>([rootId])
+  let changed = true
+  while (changed) {
+    changed = false
+    for (const group of groups) {
+      if (group.parentId && result.has(group.parentId) && !result.has(group.id)) {
+        result.add(group.id)
+        changed = true
+      }
+    }
+  }
+  return result
+}
+
 export const useGraphStore = create<GraphState>()((set, get) => ({
   graph: emptyGraph(),
   title: "Untitled design",
@@ -87,7 +121,7 @@ export const useGraphStore = create<GraphState>()((set, get) => ({
 
   init: ({ graph, title = "Untitled design", scaleTier = "prototype" }) =>
     set({
-      graph,
+      graph: { ...graph, document: graph.document ?? "" },
       title,
       scaleTier,
       dirty: false,
@@ -100,13 +134,19 @@ export const useGraphStore = create<GraphState>()((set, get) => ({
   setGraph: (graph, options = { history: true }) =>
     set((state) =>
       options.history === false
-        ? { graph, dirty: false }
-        : withHistory(state, graph),
+        ? { graph: { ...graph, document: graph.document ?? "" }, dirty: false }
+        : withHistory(state, { ...graph, document: graph.document ?? "" }),
     ),
 
   setTitle: (title) => set({ title, dirty: true }),
 
   setTier: (scaleTier) => set({ scaleTier, dirty: true }),
+
+  setDocument: (document) =>
+    set((state) => ({
+      graph: { ...state.graph, document: document.slice(0, 50_000) },
+      dirty: true,
+    })),
 
   setDirty: (dirty) => set({ dirty }),
 
@@ -145,6 +185,9 @@ export const useGraphStore = create<GraphState>()((set, get) => ({
             ? {
                 ...node,
                 ...(patch.label !== undefined ? { label: patch.label.slice(0, 60) } : {}),
+                ...(patch.color !== undefined
+                  ? { color: patch.color ?? undefined }
+                  : {}),
                 props: { ...node.props, ...patch.props },
               }
             : node,
@@ -179,34 +222,37 @@ export const useGraphStore = create<GraphState>()((set, get) => ({
     })),
 
   moveGroupBy: (id, delta) =>
-    set((state) => ({
-      graph: {
-        ...state.graph,
-        groups: state.graph.groups.map((group) =>
-          group.id === id
-            ? {
-                ...group,
-                position: {
-                  x: snap(group.position.x + delta.x),
-                  y: snap(group.position.y + delta.y),
-                },
-              }
-            : group,
-        ),
-        nodes: state.graph.nodes.map((node) =>
-          node.parentId === id
-            ? {
-                ...node,
-                position: {
-                  x: snap(node.position.x + delta.x),
-                  y: snap(node.position.y + delta.y),
-                },
-              }
-            : node,
-        ),
-      },
-      dirty: true,
-    })),
+    set((state) => {
+      const ids = descendantGroups(state.graph.groups, id)
+      return {
+        graph: {
+          ...state.graph,
+          groups: state.graph.groups.map((group) =>
+            ids.has(group.id)
+              ? {
+                  ...group,
+                  position: {
+                    x: snap(group.position.x + delta.x),
+                    y: snap(group.position.y + delta.y),
+                  },
+                }
+              : group,
+          ),
+          nodes: state.graph.nodes.map((node) =>
+            node.parentId && ids.has(node.parentId)
+              ? {
+                  ...node,
+                  position: {
+                    x: snap(node.position.x + delta.x),
+                    y: snap(node.position.y + delta.y),
+                  },
+                }
+              : node,
+          ),
+        },
+        dirty: true,
+      }
+    }),
 
   setParent: (nodeId, groupId) =>
     set((state) => {
@@ -216,9 +262,7 @@ export const useGraphStore = create<GraphState>()((set, get) => ({
         nodes: state.graph.nodes.map((node) =>
           node.id === nodeId ? { ...node, parentId: groupId ?? undefined } : node,
         ),
-        groups: state.graph.groups,
-        edges: state.graph.edges,
-      } as Graph)
+      })
     }),
 
   updateGroup: (id, patch) =>
@@ -230,6 +274,9 @@ export const useGraphStore = create<GraphState>()((set, get) => ({
             ? {
                 ...group,
                 ...(patch.label !== undefined ? { label: patch.label.slice(0, 60) } : {}),
+                ...(patch.color !== undefined
+                  ? { color: patch.color ?? undefined }
+                  : {}),
                 size: patch.size ?? group.size,
               }
             : group,
@@ -291,14 +338,19 @@ export const useGraphStore = create<GraphState>()((set, get) => ({
     const state = get()
     const original = state.graph.nodes.find((node) => node.id === id)
     if (!original) return
-    const copy = createNode(original.kind, {
-      x: original.position.x + 32,
-      y: original.position.y + 32,
-    }, {
-      label: `${original.label} copy`.slice(0, 60),
-      props: original.props,
-      parentId: original.parentId,
-    })
+    const copy = createNode(
+      original.kind,
+      {
+        x: original.position.x + 32,
+        y: original.position.y + 32,
+      },
+      {
+        label: `${original.label} copy`.slice(0, 60),
+        props: original.props,
+        parentId: original.parentId,
+        color: original.color,
+      },
+    )
     set((current) =>
       withHistory(current, {
         ...current.graph,
@@ -314,7 +366,11 @@ export const useGraphStore = create<GraphState>()((set, get) => ({
       if (isGroup) {
         return withHistory(state, {
           ...state.graph,
-          groups: state.graph.groups.filter((group) => group.id !== id),
+          groups: state.graph.groups
+            .filter((group) => group.id !== id)
+            .map((group) =>
+              group.parentId === id ? { ...group, parentId: undefined } : group,
+            ),
           nodes: state.graph.nodes.map((node) =>
             node.parentId === id ? { ...node, parentId: undefined } : node,
           ),

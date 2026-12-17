@@ -1,6 +1,7 @@
 import { CATALOG } from "@/lib/graph/catalog"
 import type {
   EdgeProtocol,
+  ElementColor,
   GraphEdge,
   GraphGroup,
   GraphNode,
@@ -17,6 +18,7 @@ export function tn(
   y: number,
   props: Partial<NodeProps> = {},
   parentId?: string,
+  color?: ElementColor,
 ): GraphNode {
   return {
     id,
@@ -24,6 +26,7 @@ export function tn(
     label,
     position: { x, y },
     parentId,
+    color,
     props: { ...CATALOG[kind].defaultProps, ...props },
   }
 }
@@ -56,6 +59,16 @@ export function tg(
   y: number,
   width: number,
   height: number,
+  parentId?: string,
+  color?: ElementColor,
 ): GraphGroup {
-  return { id, type, label, position: { x, y }, size: { width, height } }
+  return {
+    id,
+    type,
+    label,
+    position: { x, y },
+    size: { width, height },
+    parentId,
+    color,
+  }
 }

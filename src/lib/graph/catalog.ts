@@ -1,6 +1,7 @@
 import {
   Activity,
   ArrowLeftRight,
+  Clock,
   Cloud,
   Cog,
   Cpu,
@@ -8,19 +9,21 @@ import {
   DoorOpen,
   Globe,
   HardDrive,
+  Inbox,
   KeyRound,
   ListOrdered,
   MemoryStick,
   Monitor,
   Network,
+  Search,
+  Send,
   Server,
   Split,
   Waypoints,
   type LucideIcon,
 } from "lucide-react"
 
-import type { NodeKind, NodeProps } from "./schema"
-import type { GroupType } from "./schema"
+import type { ElementColor, GroupType, NodeKind, NodeProps } from "./schema"
 
 export type NodeCategory =
   | "Edge"
@@ -37,6 +40,7 @@ export interface CatalogEntry {
   description: string
   icon: LucideIcon
   defaultProps: NodeProps
+  defaultColor: ElementColor
 }
 
 export const CATALOG: Record<NodeKind, CatalogEntry> = {
@@ -47,6 +51,7 @@ export const CATALOG: Record<NodeKind, CatalogEntry> = {
     description: "A browser, mobile app or another service that starts a request.",
     icon: Monitor,
     defaultProps: { replicas: 1 },
+    defaultColor: "blue",
   },
   cdn: {
     kind: "cdn",
@@ -55,6 +60,7 @@ export const CATALOG: Record<NodeKind, CatalogEntry> = {
     description: "Caches static assets close to users and absorbs traffic at the edge.",
     icon: Globe,
     defaultProps: { replicas: 1 },
+    defaultColor: "blue",
   },
   "load-balancer": {
     kind: "load-balancer",
@@ -63,6 +69,7 @@ export const CATALOG: Record<NodeKind, CatalogEntry> = {
     description: "Spreads requests across healthy instances of a service.",
     icon: Split,
     defaultProps: { replicas: 2 },
+    defaultColor: "blue",
   },
   "reverse-proxy": {
     kind: "reverse-proxy",
@@ -71,6 +78,7 @@ export const CATALOG: Record<NodeKind, CatalogEntry> = {
     description: "Terminates TLS, routes requests and can enforce rate limits.",
     icon: ArrowLeftRight,
     defaultProps: { replicas: 1, rateLimited: false },
+    defaultColor: "blue",
   },
   "api-gateway": {
     kind: "api-gateway",
@@ -79,6 +87,7 @@ export const CATALOG: Record<NodeKind, CatalogEntry> = {
     description: "Authenticates, rate-limits and routes API traffic to services.",
     icon: DoorOpen,
     defaultProps: { replicas: 1, authRequired: false, rateLimited: false },
+    defaultColor: "blue",
   },
   backend: {
     kind: "backend",
@@ -87,6 +96,7 @@ export const CATALOG: Record<NodeKind, CatalogEntry> = {
     description: "Application logic, usually stateless and horizontally scalable.",
     icon: Server,
     defaultProps: { replicas: 1, authRequired: false },
+    defaultColor: "blue",
   },
   "auth-service": {
     kind: "auth-service",
@@ -95,6 +105,7 @@ export const CATALOG: Record<NodeKind, CatalogEntry> = {
     description: "Issues and verifies credentials, sessions and tokens.",
     icon: KeyRound,
     defaultProps: { replicas: 1 },
+    defaultColor: "blue",
   },
   worker: {
     kind: "worker",
@@ -103,6 +114,7 @@ export const CATALOG: Record<NodeKind, CatalogEntry> = {
     description: "Processes background jobs asynchronously, off the request path.",
     icon: Cog,
     defaultProps: { replicas: 1 },
+    defaultColor: "blue",
   },
   database: {
     kind: "database",
@@ -111,6 +123,7 @@ export const CATALOG: Record<NodeKind, CatalogEntry> = {
     description: "Durable relational or document storage for application records.",
     icon: Database,
     defaultProps: { replicas: 1, stateful: true, backupEnabled: false },
+    defaultColor: "green",
   },
   cache: {
     kind: "cache",
@@ -119,6 +132,7 @@ export const CATALOG: Record<NodeKind, CatalogEntry> = {
     description: "In-memory storage that shortens reads and takes load off the database.",
     icon: MemoryStick,
     defaultProps: { replicas: 1, stateful: true, technology: "Redis" },
+    defaultColor: "green",
   },
   queue: {
     kind: "queue",
@@ -127,6 +141,7 @@ export const CATALOG: Record<NodeKind, CatalogEntry> = {
     description: "Buffers work between producers and consumers, and absorbs bursts.",
     icon: ListOrdered,
     defaultProps: { replicas: 1, stateful: true },
+    defaultColor: "green",
   },
   "object-storage": {
     kind: "object-storage",
@@ -135,6 +150,7 @@ export const CATALOG: Record<NodeKind, CatalogEntry> = {
     description: "Stores files, documents and model weights as durable objects.",
     icon: HardDrive,
     defaultProps: { replicas: 1, stateful: true },
+    defaultColor: "green",
   },
   "vector-db": {
     kind: "vector-db",
@@ -143,6 +159,7 @@ export const CATALOG: Record<NodeKind, CatalogEntry> = {
     description: "Indexes embeddings for semantic search and retrieval.",
     icon: Network,
     defaultProps: { replicas: 1, stateful: true, backupEnabled: false },
+    defaultColor: "green",
   },
   "llm-gateway": {
     kind: "llm-gateway",
@@ -151,6 +168,7 @@ export const CATALOG: Record<NodeKind, CatalogEntry> = {
     description: "Brokers model calls, with quotas, retries and fallback providers.",
     icon: Waypoints,
     defaultProps: { replicas: 1, rateLimited: false, technology: "LiteLLM" },
+    defaultColor: "purple",
   },
   "inference-server": {
     kind: "inference-server",
@@ -159,6 +177,7 @@ export const CATALOG: Record<NodeKind, CatalogEntry> = {
     description: "Runs a model on GPU hardware and serves completions.",
     icon: Cpu,
     defaultProps: { replicas: 1, autoscaling: false, technology: "vLLM" },
+    defaultColor: "purple",
   },
   monitoring: {
     kind: "monitoring",
@@ -167,6 +186,7 @@ export const CATALOG: Record<NodeKind, CatalogEntry> = {
     description: "Collects metrics, logs and traces, and raises alerts.",
     icon: Activity,
     defaultProps: { replicas: 1 },
+    defaultColor: "purple",
   },
   "external-service": {
     kind: "external-service",
@@ -175,6 +195,52 @@ export const CATALOG: Record<NodeKind, CatalogEntry> = {
     description: "A third-party API or model provider outside your trust boundary.",
     icon: Cloud,
     defaultProps: { replicas: 1 },
+    defaultColor: "orange",
+  },
+  trigger: {
+    kind: "trigger",
+    label: "Trigger",
+    category: "Operations",
+    description: "A cron schedule, webhook or event that starts a workflow.",
+    icon: Clock,
+    defaultProps: { replicas: 1 },
+    defaultColor: "yellow",
+  },
+  "search-api": {
+    kind: "search-api",
+    label: "Search API",
+    category: "External",
+    description: "A third-party search or crawling API such as Serper or Tavily.",
+    icon: Search,
+    defaultProps: { replicas: 1 },
+    defaultColor: "orange",
+  },
+  "llm-provider": {
+    kind: "llm-provider",
+    label: "LLM provider",
+    category: "External",
+    description: "A hosted model provider such as Groq, OpenAI or Anthropic.",
+    icon: Cpu,
+    defaultProps: { replicas: 1 },
+    defaultColor: "orange",
+  },
+  email: {
+    kind: "email",
+    label: "Email service",
+    category: "External",
+    description: "Sends transactional email through a provider such as Resend.",
+    icon: Send,
+    defaultProps: { replicas: 1 },
+    defaultColor: "orange",
+  },
+  inbox: {
+    kind: "inbox",
+    label: "Inbox",
+    category: "External",
+    description: "The destination where a person receives a notification or email.",
+    icon: Inbox,
+    defaultProps: { replicas: 1 },
+    defaultColor: "green",
   },
 }
 
@@ -191,6 +257,11 @@ export const GROUP_CATALOG: Record<
   GroupType,
   { type: GroupType; label: string; description: string }
 > = {
+  container: {
+    type: "container",
+    label: "Container",
+    description: "A labelled area that groups related services, apps or steps.",
+  },
   vpc: {
     type: "vpc",
     label: "VPC",
@@ -216,6 +287,15 @@ export const GROUP_CATALOG: Record<
     label: "Private zone",
     description: "Resources that must not be reached directly from the internet.",
   },
+}
+
+export const GROUP_DEFAULT_COLOR: ElementColor = "white"
+
+export function nodeColor(node: {
+  kind: NodeKind
+  color?: ElementColor | null
+}): ElementColor {
+  return node.color ?? CATALOG[node.kind]?.defaultColor ?? "blue"
 }
 
 export const nodeCatalogList = Object.values(CATALOG)

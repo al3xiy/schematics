@@ -1,8 +1,16 @@
 import { MarkerType, type Edge, type Node } from "@xyflow/react"
 
 import type { Severity } from "@/lib/rules/types"
-import type { Graph, GraphEdge, GraphNode, NodeKind, NodeProps } from "./schema"
-import { CATALOG } from "./catalog"
+import type {
+  ElementColor,
+  Graph,
+  GraphEdge,
+  GraphNode,
+  GroupType,
+  NodeKind,
+  NodeProps,
+} from "./schema"
+import { CATALOG, GROUP_DEFAULT_COLOR, nodeColor } from "./catalog"
 
 export const NODE_WIDTH = 176
 export const NODE_HEIGHT = 64
@@ -11,13 +19,16 @@ export const GRID = 16
 export interface ArchNodeData extends Record<string, unknown> {
   kind: NodeKind
   label: string
+  technology?: string
+  color: ElementColor
   props: NodeProps
   highlight: Severity | null
 }
 
 export interface GroupNodeData extends Record<string, unknown> {
-  type: string
+  type: GroupType
   label: string
+  color: ElementColor
 }
 
 export type ArchFlowNode = Node<ArchNodeData, "arch">
@@ -27,6 +38,18 @@ export type FlowEdge = Edge<{ async: boolean; protocol: string }>
 
 export const snap = (value: number) => Math.round(value / GRID) * GRID
 
+function groupDepth(groupId: string, groups: Map<string, { parentId?: string }>) {
+  let depth = 0
+  let current = groups.get(groupId)
+  const seen = new Set<string>()
+  while (current?.parentId && !seen.has(current.parentId)) {
+    seen.add(current.parentId)
+    depth += 1
+    current = groups.get(current.parentId)
+  }
+  return depth
+}
+
 export function toFlow(
   graph: Graph,
   options: {
@@ -34,39 +57,64 @@ export function toFlow(
     readOnly?: boolean
   } = {},
 ): { nodes: FlowNode[]; edges: FlowEdge[] } {
-  const groupPositions = new Map(graph.groups.map((group) => [group.id, group.position]))
+  const groupMap = new Map(graph.groups.map((group) => [group.id, group]))
   const highlight = options.highlight
   const highlighted = new Set(highlight?.ids ?? [])
   const draggable = !options.readOnly
 
-  const groupNodes: GroupFlowNode[] = graph.groups.map((group) => ({
-    id: group.id,
-    type: "groupNode",
-    position: group.position,
-    data: { type: group.type, label: group.label },
-    style: { width: group.size.width, height: group.size.height },
-    zIndex: -1,
-    draggable,
-    selectable: true,
-    connectable: false,
-    className: "group-flow-node",
-  }))
+  const orderedGroups = [...graph.groups].sort(
+    (a, b) => groupDepth(a.id, groupMap) - groupDepth(b.id, groupMap),
+  )
+
+  const groupNodes: GroupFlowNode[] = orderedGroups.map((group) => {
+    const parent =
+      group.parentId && groupMap.has(group.parentId)
+        ? groupMap.get(group.parentId)
+        : undefined
+    return {
+      id: group.id,
+      type: "groupNode",
+      position: parent
+        ? {
+            x: group.position.x - parent.position.x,
+            y: group.position.y - parent.position.y,
+          }
+        : group.position,
+      data: {
+        type: group.type,
+        label: group.label,
+        color: group.color ?? GROUP_DEFAULT_COLOR,
+      },
+      parentId: parent?.id,
+      style: { width: group.size.width, height: group.size.height },
+      zIndex: -1,
+      draggable,
+      selectable: true,
+      connectable: false,
+      className: "group-flow-node",
+    }
+  })
 
   const nodeNodes: ArchFlowNode[] = graph.nodes.map((node) => {
-    const parent = node.parentId ? groupPositions.get(node.parentId) : undefined
+    const parent =
+      node.parentId && groupMap.has(node.parentId)
+        ? groupMap.get(node.parentId)
+        : undefined
     return {
       id: node.id,
       type: "arch",
       position: parent
-        ? { x: node.position.x - parent.x, y: node.position.y - parent.y }
+        ? { x: node.position.x - parent.position.x, y: node.position.y - parent.position.y }
         : node.position,
       data: {
         kind: node.kind,
         label: node.label,
+        technology: node.props.technology,
+        color: nodeColor(node),
         props: node.props,
         highlight: highlighted.has(node.id) ? (highlight?.severity ?? null) : null,
       },
-      parentId: node.parentId,
+      parentId: parent?.id,
       draggable,
       selectable: true,
     }
@@ -83,13 +131,18 @@ export function toFlow(
       type: MarkerType.ArrowClosed,
       width: 14,
       height: 14,
-      color: "#1C2430",
+      color: "#8b93a1",
     },
-    style: edge.async ? { strokeDasharray: "4 4" } : undefined,
-    labelStyle: { fill: "#1C2430", fontSize: 12, fontFamily: "inherit" },
-    labelBgStyle: { fill: "#FFFFFF", stroke: "none" },
-    labelBgPadding: [4, 2],
-    labelBgBorderRadius: 2,
+    style: edge.async ? { strokeDasharray: "5 4" } : undefined,
+    labelStyle: {
+      fill: "#d7dbe2",
+      fontSize: 11,
+      fontWeight: 400,
+      fontFamily: "inherit",
+    },
+    labelBgStyle: { fill: "#17181b", stroke: "none" },
+    labelBgPadding: [5, 2],
+    labelBgBorderRadius: 4,
   }))
 
   return { nodes: [...groupNodes, ...nodeNodes], edges }
@@ -131,5 +184,5 @@ export function graphEdgeToFlow(edge: GraphEdge): GraphEdge {
 }
 
 export function catalogLabel(kind: NodeKind) {
-  return CATALOG[kind].label
+  return (CATALOG[kind] ?? { label: kind }).label
 }

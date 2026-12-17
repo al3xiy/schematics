@@ -1,19 +1,27 @@
 # Schematics
 
-An AI-assisted system design canvas for learning, sharing and critiquing software architectures, with a specialty in LLM and agentic infrastructure.
+An Eraser-style AI architecture canvas. Describe the product you want in AI chat and Schematics draws the entire architecture — nested containers, services, data stores, external APIs, edges and labels — then you can shape it on the canvas, document it, review it and export it.
 
-**v0.0.1 scope:** typed graph editor, deterministic review, AI generation and explanations, templates, saved designs with revisions, public read-only links and PDF export. No billing, capacity math or simulation.
+## What it does
+
+- **AI chat → architecture:** The right-hand AI chat panel takes a plain-English product description and returns a complete typed architecture graph. Follow-up prompts edit the existing diagram and are undoable.
+- **Eraser-like canvas:** Dark infinite canvas with nested containers (for example an `Agent Loop` inside a `Next.js App` container), colour-coded node cards, cylinder databases, icons, labelled solid and dashed async edges.
+- **Document / Both / Canvas:** Switch the top bar between the diagram canvas, a markdown architecture document, or both side by side.
+- **Canvas editing:** Left floating toolbar, component palette (drag or click), `Cmd/Ctrl+K` component search, containers, auto-layout, undo/redo, properties, review findings and trade-offs.
+- **Deterministic review:** 13 rules find single points of failure, missing caches, exposed datastores and other issues, with an optional streamed LLM explanation.
+- **Templates:** classic web app, RAG chatbot, agent with tools, vLLM on Kubernetes and a daily research agent matching the reference architecture.
+- **Persistence:** Save, autosave, revision snapshots, duplicate/delete from the dashboard, public read-only share links and PDF export. Guests keep a local draft.
 
 ## Stack
 
 - Next.js 16 (App Router, TypeScript strict)
 - Tailwind CSS v4 + shadcn/ui
-- React Flow v13 and dagre
+- React Flow (`@xyflow/react`) and dagre
 - Drizzle ORM on Neon Postgres
 - Managed Better Auth from Neon
-- Vercel AI SDK through an OpenAI-compatible endpoint
+- Vercel AI SDK through an OpenAI-compatible endpoint (configured for Groq)
 - `@react-pdf/renderer` for exports
-- Vitest for the rules engine
+- Vitest for rules, templates and layout tests
 
 ## Setup
 
@@ -52,7 +60,7 @@ pnpm dev
 ## Scripts
 
 ```bash
-pnpm test       # rules engine and template tests
+pnpm test       # rules, templates and nested layout tests
 pnpm typecheck  # TypeScript, strict
 pnpm lint       # ESLint
 pnpm build      # production build
@@ -63,9 +71,12 @@ pnpm start      # production server
 
 `/` landing · `/templates` · `/design/new` · `/design/[id]` · `/d/[id]` · `/dashboard` · `/sign-in` · `/sign-up`
 
+AI endpoints: `POST /api/ai/chat` (create or edit an architecture), `POST /api/ai/generate` (structured generation), `POST /api/ai/explain` (streamed review/trade-offs), `GET /api/ai/quota` (today's AI usage).
+
 ## Notes
 
-- Guest drafts live in `localStorage` under `schematics:draft`. Saving, sharing and AI need an account.
-- Every save version increments the revision shown in the canvas title block. Autosave runs 2 seconds after a change and snapshots every 20th autosave.
-- Pricing, capacity estimation, simulation and scaffold export are deliberately out of scope for 0.0.1.
-- Product and implementation decisions made during the build are recorded in `DECISIONS.md`.
+- The AI chat sidebar shows daily AI credits from `AI_DAILY_LIMIT`. Signing in is required for AI, saving and sharing; guests can still draw, review, and keep a local draft under `schematics:draft`.
+- Architecture generations use the dark canvas, nested containers, colours and edge labels from the Blueprint. Node kinds, group types, colours and the optional markdown `document` field are additive in the stored graph JSON (`schemaVersion: 1`).
+- `daily-research-agent` is the Eraser reference template: Next.js app container with an inner Agent Loop, cron trigger, Serper/Tavily, Groq, Resend, inbox and Neon Postgres via Drizzle.
+- Autosave runs 2 seconds after a change and snapshots every 20th autosave. The PDF is a print-friendly light export with cover, diagram, component/connection tables and review.
+- Product and implementation decisions are recorded in `DECISIONS.md`; `Blueprint.md` is the source of truth for the current Eraser-style direction.
