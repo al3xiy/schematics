@@ -45,6 +45,38 @@ export const designVersions = pgTable(
   (t) => [index("design_versions_design_created_idx").on(t.designId, t.createdAt)],
 )
 
+export const designChats = pgTable(
+  "design_chats",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    designId: uuid("design_id")
+      .notNull()
+      .references(() => designs.id, { onDelete: "cascade" }),
+    ownerId: uuid("owner_id").notNull(),
+    title: text("title").notNull().default("New chat"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("design_chats_design_updated_idx").on(t.designId, t.updatedAt)],
+)
+
+export const chatMessages = pgTable(
+  "chat_messages",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    chatId: uuid("chat_id")
+      .notNull()
+      .references(() => designChats.id, { onDelete: "cascade" }),
+    ownerId: uuid("owner_id").notNull(),
+    role: text("role").notNull(),
+    content: text("content").notNull(),
+    detail: text("detail"),
+    kind: text("kind"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("chat_messages_chat_created_idx").on(t.chatId, t.createdAt)],
+)
+
 export const aiUsage = pgTable(
   "ai_usage",
   {
@@ -112,4 +144,6 @@ export const customStyles = pgTable(
 
 export type DesignRow = typeof designs.$inferSelect
 export type DesignVersionRow = typeof designVersions.$inferSelect
+export type DesignChatRow = typeof designChats.$inferSelect
+export type ChatMessageRow = typeof chatMessages.$inferSelect
 export type CustomStyleRow = typeof customStyles.$inferSelect

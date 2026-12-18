@@ -1,17 +1,19 @@
 import { z } from "zod"
 
 import { generateArchitecture } from "@/lib/ai/generate"
+import { DiagramGenerationError } from "@/lib/diagram/generate"
 import { consumeAiQuota } from "@/lib/ai/quota"
 import { getSessionUser } from "@/lib/auth/server"
 import { Graph, ScaleTier } from "@/lib/graph/schema"
 
 export const runtime = "nodejs"
-export const maxDuration = 60
+export const maxDuration = 120
 
 const bodySchema = z.object({
   prompt: z.string().trim().min(3, "Describe the system you want."),
   tier: ScaleTier,
   currentGraph: Graph.optional(),
+  currentTitle: z.string().max(120).optional(),
 })
 
 export async function POST(request: Request) {
@@ -43,6 +45,7 @@ export async function POST(request: Request) {
   try {
     const result = await generateArchitecture(parsed.data.prompt, parsed.data.tier, {
       currentGraph: parsed.data.currentGraph,
+      currentTitle: parsed.data.currentTitle,
     })
     return Response.json({
       graph: result.graph,
@@ -61,13 +64,24 @@ export async function POST(request: Request) {
         message?: string
         responseBody?: string
         statusCode?: number
+        issues?: string[]
       }
       console.error(
         "AI chat failed",
         details.name,
         details.statusCode,
         details.message,
+        Array.isArray(details.issues) ? details.issues.slice(0, 10) : undefined,
         String(details.responseBody ?? "").slice(0, 2000),
+      )
+    }
+    if (error instanceof DiagramGenerationError) {
+      return Response.json(
+        {
+          error:
+            "The model returned a diagram that still failed validation. Try rewording the request.",
+        },
+        { status: 422 },
       )
     }
     return Response.json(

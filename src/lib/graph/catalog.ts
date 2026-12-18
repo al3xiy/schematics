@@ -1,6 +1,8 @@
 import {
   Activity,
   ArrowLeftRight,
+  Check,
+  CircleHelp,
   Clock,
   Cloud,
   Cog,
@@ -15,11 +17,15 @@ import {
   MemoryStick,
   Monitor,
   Network,
+  Play,
   Search,
   Send,
   Server,
   Split,
+  User,
   Waypoints,
+  Workflow,
+  XCircle,
   type LucideIcon,
 } from "lucide-react"
 
@@ -32,6 +38,7 @@ export type NodeCategory =
   | "AI infrastructure"
   | "Operations"
   | "External"
+  | "Flow"
 
 export interface CatalogEntry {
   kind: NodeKind
@@ -241,6 +248,78 @@ export const CATALOG: Record<NodeKind, CatalogEntry> = {
     icon: Inbox,
     defaultProps: { replicas: 1 },
     defaultColor: "green",
+  },
+  start: {
+    kind: "start",
+    label: "Start",
+    category: "Flow",
+    description: "The entry point of a flow or process.",
+    icon: Play,
+    defaultProps: { replicas: 1 },
+    defaultColor: "green",
+  },
+  step: {
+    kind: "step",
+    label: "Step",
+    category: "Flow",
+    description: "A normal action in a flow.",
+    icon: Workflow,
+    defaultProps: { replicas: 1 },
+    defaultColor: "blue",
+  },
+  decision: {
+    kind: "decision",
+    label: "Decision",
+    category: "Flow",
+    description: "A yes/no branch in a flow.",
+    icon: CircleHelp,
+    defaultProps: { replicas: 1 },
+    defaultColor: "yellow",
+  },
+  end: {
+    kind: "end",
+    label: "End",
+    category: "Flow",
+    description: "A successful exit point of a flow.",
+    icon: Check,
+    defaultProps: { replicas: 1 },
+    defaultColor: "green",
+  },
+  failure: {
+    kind: "failure",
+    label: "Failure",
+    category: "Flow",
+    description: "An error, expiry or deletion outcome.",
+    icon: XCircle,
+    defaultProps: { replicas: 1 },
+    defaultColor: "red",
+  },
+  store: {
+    kind: "store",
+    label: "Data store",
+    category: "Flow",
+    description: "A database or object store.",
+    icon: Database,
+    defaultProps: { replicas: 1 },
+    defaultColor: "green",
+  },
+  external: {
+    kind: "external",
+    label: "External",
+    category: "Flow",
+    description: "A third-party service outside the app boundary.",
+    icon: Cloud,
+    defaultProps: { replicas: 1 },
+    defaultColor: "orange",
+  },
+  actor: {
+    kind: "actor",
+    label: "Actor",
+    category: "Flow",
+    description: "A person or client that interacts with the system.",
+    icon: User,
+    defaultProps: { replicas: 1 },
+    defaultColor: "white",
   },
 }
 

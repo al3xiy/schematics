@@ -82,6 +82,7 @@ export function RightPanel({
       <TabsContent value="chat" className="min-h-0 flex-1 overflow-hidden">
         <ChatPanel
           isAuthenticated={isAuthenticated}
+          designId={designId}
           onRequireAuth={onRequireAuth}
           readOnly={readOnly}
         />

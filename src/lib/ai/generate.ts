@@ -1,24 +1,12 @@
-import { generateObject } from "ai"
-
-import { layoutGraph } from "@/lib/graph/layout"
-import { layoutBounds } from "@/lib/graph/layout"
+import { layoutBounds, layoutGraph } from "@/lib/graph/layout"
 import { snap } from "@/lib/graph/flow-adapter"
 import {
   GeneratedGraph,
-  LlmGeneratedGraph,
-  normaliseLlmGraph,
   SCHEMA_VERSION,
   type Graph,
   type ScaleTier,
 } from "@/lib/graph/schema"
-import {
-  EDIT_SYSTEM_PROMPT,
-  GENERATE_SYSTEM_PROMPT,
-  tierGuidance,
-  wrapGraph,
-  wrapUserText,
-} from "./prompts"
-import { AI_TIMEOUT_MS, getModel } from "./provider"
+import { generateDiagram } from "@/lib/diagram/generate"
 
 function cleanGroupParents<T extends { id: string; parentId?: string }>(
   groups: T[],
@@ -45,8 +33,9 @@ function cleanGroupParents<T extends { id: string; parentId?: string }>(
 }
 
 /**
- * Validates model output, drops dangling/self/duplicate edges and assigns
- * positions with dagre. The model never supplies coordinates.
+ * Validates a legacy generated graph, drops dangling/self/duplicate edges and
+ * assigns positions with dagre. Kept for preset/import compatibility; the AI
+ * pipeline uses the ELK-based diagram generator.
  */
 export function postProcessGeneratedGraph(input: GeneratedGraph): Graph {
   const nodeIds = new Set<string>()
@@ -124,99 +113,23 @@ export interface GenerateResult {
   assumptions: string[]
 }
 
-function compactGraphForPrompt(graph: Graph) {
-  return {
-    nodes: graph.nodes.map((node) => ({
-      id: node.id,
-      kind: node.kind,
-      label: node.label,
-      parentId: node.parentId,
-      color: node.color,
-      props: {
-        replicas: node.props.replicas,
-        technology: node.props.technology,
-        authRequired: node.props.authRequired,
-        rateLimited: node.props.rateLimited,
-        backupEnabled: node.props.backupEnabled,
-        autoscaling: node.props.autoscaling,
-        gpu: node.props.gpu,
-      },
-    })),
-    groups: graph.groups.map((group) => ({
-      id: group.id,
-      type: group.type,
-      label: group.label,
-      parentId: group.parentId,
-      color: group.color,
-    })),
-    edges: graph.edges.map((edge) => ({
-      id: edge.id,
-      source: edge.source,
-      target: edge.target,
-      protocol: edge.protocol,
-      async: edge.async,
-      label: edge.label,
-    })),
-  }
-}
-
+/**
+ * AI chat create/edit entry point. Runs the classify -> plan -> JSON ->
+ * validate/repair -> ELK layout pipeline; the model never supplies coordinates.
+ */
 export async function generateArchitecture(
   prompt: string,
-  tier: ScaleTier,
-  options: { currentGraph?: Graph } = {},
+  _tier: ScaleTier,
+  options: { currentGraph?: Graph; currentTitle?: string } = {},
 ): Promise<GenerateResult> {
-  const hasCurrentGraph = Boolean(
-    options.currentGraph &&
-      (options.currentGraph.nodes.length > 0 || options.currentGraph.groups.length > 0),
-  )
-  const system = hasCurrentGraph
-    ? `${EDIT_SYSTEM_PROMPT}\n\nTier guidance: ${tierGuidance(tier)}`
-    : `${GENERATE_SYSTEM_PROMPT}\n\nTier guidance: ${tierGuidance(tier)}`
-  const current = hasCurrentGraph
-    ? `\n\n${wrapGraph(JSON.stringify(compactGraphForPrompt(options.currentGraph!)))}\n\nUpdate this architecture as requested. Return the complete graph.`
-    : ""
-
-  let object: LlmGeneratedGraph | null = null
-  let lastError: unknown = null
-  const attempts = 3
-  for (let attempt = 0; attempt < attempts; attempt += 1) {
-    try {
-      const result = await generateObject({
-        model: getModel(),
-        schema: LlmGeneratedGraph,
-        system,
-        prompt: `${
-          hasCurrentGraph
-            ? "Apply this change to the architecture at the"
-            : "Design an architecture for this request at the"
-        } ${tier} tier.\n\n${wrapUserText(prompt)}${current}\n\nFill every field in every node.props object. Use an empty string for text fields and parentId that do not apply and 0 for maxQueueLength when not applicable. Use "auto" only when no colour fits. Return an empty assumptions array if nothing was ambiguous. Return valid JSON matching the schema.`,
-        maxOutputTokens: 12_000,
-        temperature: hasCurrentGraph ? 0.1 : Math.max(0, 0.2 - attempt * 0.05),
-        abortSignal: AbortSignal.timeout(AI_TIMEOUT_MS),
-      })
-      object = result.object
-      break
-    } catch (error) {
-      lastError = error
-      const message = error instanceof Error ? error.message : String(error)
-      const retryable =
-        message.includes("Failed to generate JSON") ||
-        message.includes("json_validate_failed") ||
-        message.includes("truncated") ||
-        message.includes("max completion tokens") ||
-        message.includes("No object generated") ||
-        (error instanceof Error && error.name === "AI_NoObjectGeneratedError")
-      if (!retryable || attempt === attempts - 1) throw error
-      await new Promise((resolve) => setTimeout(resolve, 500))
-    }
-  }
-  if (!object) throw lastError ?? new Error("The model returned no architecture.")
-
-  const graph = postProcessGeneratedGraph(normaliseLlmGraph(object))
+  const result = await generateDiagram(prompt, {
+    currentGraph: options.currentGraph,
+    currentTitle: options.currentTitle,
+  })
   return {
-    graph,
-    title: object.title.trim().slice(0, 120),
-    summary: object.summary.trim().slice(0, 600),
-    assumptions: object.assumptions.map((item) => item.trim()).filter(Boolean),
+    graph: result.graph,
+    title: result.title,
+    summary: result.summary,
+    assumptions: result.assumptions,
   }
 }

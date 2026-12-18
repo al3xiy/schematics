@@ -4,7 +4,7 @@ An Eraser-style AI architecture canvas. Describe the product you want in AI chat
 
 ## What it does
 
-- **AI chat → architecture:** The right-hand AI chat panel takes a plain-English product description and returns a complete typed architecture graph. Follow-up prompts edit the existing diagram and are undoable. Generation is grounded in the prompt: it uses only the stack, services and flow you mention, never adds unmentioned components, and reports any assumptions explicitly.
+- **AI chat → architecture / flowchart:** The right-hand AI chat panel takes a plain-English product description, plans and validates a diagram, lays it out with ELK.js and draws it on the canvas. Follow-up prompts edit the existing diagram and are undoable. Chat threads are saved per file so you can return to them; generation is grounded in the prompt and reports any assumptions explicitly.
 - **Eraser-like canvas:** Plain dark infinite canvas with nested containers, colour-coded node cards, cylinder databases, icons, labelled solid and dashed async edges.
 - **Freeform drawing tools:** Select, rectangle, ellipse, arrow, line, free draw, text, icon (free Lucide icon picker, 250+ icons), figure/section, comment, shapes (diamond, cylinder, hexagon, document, parallelogram), device frames, code blocks and image insert.
   - Text tool places an inline editable text box immediately; double-click shapes, labels, sections, comments, icons or code blocks to edit their text in place.
@@ -32,7 +32,7 @@ The old starter-template feature (`/templates` and `src/lib/templates`) has been
 
 - Next.js 16 (App Router, TypeScript strict)
 - Tailwind CSS v4 + shadcn/ui
-- React Flow (`@xyflow/react`) and dagre
+- React Flow (`@xyflow/react`), ELK.js (AI diagram layout) and dagre (manual auto-layout)
 - Drizzle ORM on Neon Postgres
 - Managed Better Auth from Neon
 - Vercel AI SDK through an OpenAI-compatible endpoint (configured for Groq)

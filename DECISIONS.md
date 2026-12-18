@@ -260,3 +260,59 @@ Assumptions and deviations made while building Schematics 0.0.1. Newest last.
   Top-bar chat toggle still works.
 - Added `.annotation-content` selection outline, blue connection handle dots,
   resize handle styling and selected-edge endpoint dot styles.
+
+## 2026-12-18 — AI diagram pipeline (classify → plan → JSON → validate/repair → ELK), persistent chats
+
+- The AI generation path now follows the Eraser-style pipeline: classify
+  (`flowchart | architecture | sequence | erd`) → plain-language plan → strict
+  `DiagramSchema` JSON → Zod + graph-rule validation with one repair attempt →
+  ELK.js layout → React Flow rendering. All model calls stay server-side. JSON
+  calls use the AI SDK `generateText` + `Output.json()` JSON response mode
+  (`response_format: json_object`); planning uses plain text. The default model
+  remains `LLM_MODEL`; the pipeline is injectable (`DiagramModel`) for tests.
+- Added `src/lib/diagram/` (`schema.ts`, `sizing.ts`, `layout.ts`, `graph.ts`,
+  `prompts.ts`, `generate.ts`). `elkjs` 0.12.2 was added for layout. The model
+  never receives or returns coordinates. Layout uses ELK layered + ORTHOGONAL
+  edge routing, wrapping for ungrouped flowcharts, nested group containers and
+  edge bend points stored as additive `GraphEdge.routing`.
+- Schema additions are additive within `schemaVersion: 1`: 8 flow node kinds
+  (`start`, `step`, `decision`, `end`, `failure`, `store`, `external`,
+  `actor`), optional `GraphNode.detail`/`icon`, `GraphEdge.routing`, and
+  `Graph.diagram` metadata (`type`, `direction`, `assumptions`). They are hidden
+  from the architecture palette (`CATEGORY_ORDER`), while Properties still edits
+  flow labels/details/colours. Existing legacy generation post-processing is
+  retained only for compatibility; `/api/ai/generate` and `/api/ai/chat` both
+  use the new pipeline.
+- New React Flow renderers `DiagramNode` and `DiagramEdge` implement the style
+  map (green pills for start/end, blue steps, amber diamond decisions, red
+  failures, teal stores, orange externals, grey-blue actors), icon + bold label
+  + grey detail, rounded orthogonal edge paths through ELK bend points with
+  arrowheads and opaque edge-label chips at the midpoint of the longest
+  segment. `fitView` uses `padding: 0.1`. Manual node/group movement and
+  auto-layout clear stale ELK routes so edges fall back to smoothstep instead
+  of detaching.
+- Prompt grounding was tightened after live Groq tests of the encryption prompt:
+  planning and emission prompts preserve exact names/limits (`AES-256-GCM`,
+  `24h`, `Better Auth`, `R2`, `Python API`), keep the recipient path,
+  decision, expiry failure and hourly cleanup path as distinct nodes, and
+  include a 12-node reference shape for content-sharing-by-link flowcharts.
+  A live Groq run then produced the 12-node acceptance diagram
+  (`Sender opens app` → `Sign in` → `Upload image, document or video` →
+  `Encrypt content` → `Store ciphertext in R2` → `Generate share link` →
+  `Recipient opens link` → `Older than 24h?` → `Fetch from R2 & decrypt` →
+  `View / download`, plus `Link expired (410)` and `Hourly cleanup job` with a
+  dashed edge). Live edit-mode testing preserved ids/structure and only changed
+  the requested step. Chat/generate route `maxDuration` was raised to 120s;
+  each LLM call still aborts at 60s.
+- Chat history is now persisted per design: new `design_chats` and
+  `chat_messages` tables (pushed to `public` with drizzle-kit; ownership checked
+  in every server action, cascade delete with the design). `ChatPanel` loads
+  the latest chat on open, supports New chat and a Saved chats history list,
+  saves each user/assistant message, renames a newly created chat to the
+  generated title, and sends `currentGraph` + `currentTitle` for iterative
+  edits. Chats on an unsaved `/design/new` file are stored in
+  `localStorage` (`schematics:chats:new`) and imported into the DB when the file
+  is first saved or shared; deleting an unsaved file clears them.
+- Automated tests cover the diagram schema good/bad JSON, layout overlap/clipping
+  and edge-crossing checks, repair-once behaviour, edit-context passing, and the
+  encryption acceptance prompt end to end with an injected model.

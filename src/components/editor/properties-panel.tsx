@@ -30,6 +30,7 @@ import { CATALOG, GROUP_CATALOG } from "@/lib/graph/catalog"
 import {
   EDGE_PROTOCOLS,
   ELEMENT_COLORS,
+  isFlowNodeKind,
   type AnnotationDevice,
   type EdgeProtocol,
   type ElementColor,
@@ -52,6 +53,7 @@ const colorSchema = z.enum([...ELEMENT_COLORS, "auto"])
 
 const nodeFormSchema = z.object({
   label: z.string().trim().min(1, "Give the component a label.").max(60),
+  detail: optionalText,
   replicas: z.coerce.number().int().min(1).max(64),
   technology: optionalText,
   color: colorSchema,
@@ -89,6 +91,7 @@ type GroupFormValues = z.infer<typeof groupFormSchema>
 function nodeToValues(node: GraphNode): NodeFormValues {
   return {
     label: node.label,
+    detail: node.detail ?? "",
     replicas: node.props.replicas,
     technology: node.props.technology ?? "",
     color: node.color ?? "auto",
@@ -154,10 +157,12 @@ function NodeProperties({ node, readOnly }: { node: GraphNode; readOnly: boolean
 
   const entry = CATALOG[node.kind]
   const replicas = node.props.replicas
+  const isFlowNode = isFlowNodeKind(node.kind)
 
   const onSubmit = (data: NodeFormValues) => {
     useGraphStore.getState().updateNode(node.id, {
       label: data.label,
+      detail: isFlowNode ? data.detail || null : undefined,
       color: data.color === "auto" ? null : (data.color as ElementColor),
       props: {
         ...node.props,
@@ -205,6 +210,26 @@ function NodeProperties({ node, readOnly }: { node: GraphNode; readOnly: boolean
               </FormItem>
             )}
           />
+
+          {isFlowNode ? (
+            <FormField
+              control={form.control}
+              name="detail"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Detail</FormLabel>
+                  <FormControl>
+                    <Input
+                      placeholder="Python API, AES-256-GCM"
+                      {...field}
+                      disabled={readOnly}
+                    />
+                  </FormControl>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+          ) : null}
 
           <div className="grid grid-cols-2 gap-3">
             <FormField

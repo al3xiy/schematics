@@ -8,6 +8,7 @@ import { toast } from "sonner"
 
 import { Icon } from "@/components/icon"
 
+import { importDesignChats } from "@/app/actions/chats"
 import {
   createDesign,
   deleteDesign,
@@ -70,6 +71,63 @@ export interface EditorShellProps {
   authorName: string
   initialIsPublic?: boolean
   viewer?: boolean
+}
+
+async function migrateLocalChats(designId: string) {
+  if (typeof window === "undefined") return
+  try {
+    const raw = window.localStorage.getItem("schematics:chats:new")
+    if (!raw) return
+    const parsed = JSON.parse(raw) as unknown
+    if (!Array.isArray(parsed)) return
+    const chats = parsed
+      .map((thread) => {
+        if (!thread || typeof thread !== "object") return null
+        const value = thread as {
+          title?: unknown
+          messages?: Array<{
+            role?: unknown
+            content?: unknown
+            detail?: unknown
+            kind?: unknown
+          }>
+        }
+        const messages = Array.isArray(value.messages)
+          ? value.messages
+              .filter(
+                (message) =>
+                  message &&
+                  (message.role === "user" || message.role === "assistant") &&
+                  typeof message.content === "string" &&
+                  message.content.trim().length > 0,
+              )
+              .map((message) => ({
+                role: message.role as "user" | "assistant",
+                content: String(message.content).slice(0, 20_000),
+                ...(typeof message.detail === "string" && message.detail
+                  ? { detail: message.detail.slice(0, 4000) }
+                  : {}),
+                ...(message.kind === "created" ||
+                message.kind === "updated" ||
+                message.kind === "error"
+                  ? { kind: message.kind as "created" | "updated" | "error" }
+                  : {}),
+              }))
+          : []
+        if (messages.length === 0) return null
+        const title =
+          typeof value.title === "string" && value.title.trim()
+            ? value.title.trim().slice(0, 80)
+            : "New chat"
+        return { title, messages }
+      })
+      .filter((chat): chat is NonNullable<typeof chat> => chat !== null)
+    if (chats.length === 0) return
+    const result = await importDesignChats({ designId, chats })
+    if (result.ok) window.localStorage.removeItem("schematics:chats:new")
+  } catch {
+    // Migration is best-effort; the design still saves.
+  }
 }
 
 function CanvasSkeleton() {
@@ -211,6 +269,11 @@ export function EditorShell({
         title: "Untitled File",
         scaleTier: "prototype",
       })
+      try {
+        window.localStorage.removeItem("schematics:chats:new")
+      } catch {
+        // ignore storage access failures
+      }
       setDeleteOpen(false)
       toast.success("File deleted")
       router.replace("/design/new")
@@ -273,6 +336,7 @@ export function EditorShell({
         return
       }
       state.markSaved()
+      await migrateLocalChats(created.data.id)
       setIsPublic(true)
       router.replace(`/design/${created.data.id}`)
       void copy(`${baseUrl}/d/${created.data.id}`)
@@ -360,6 +424,7 @@ export function EditorShell({
           return
         }
         state.markSaved()
+        await migrateLocalChats(result.data.id)
         toast.success("Saved")
         router.push(`/design/${result.data.id}`)
       }

@@ -79,13 +79,21 @@ import {
 import { useGraphStore } from "@/stores/graph-store"
 import { AnnotationNode } from "./annotation-node"
 import { ArchNode } from "./arch-node"
+import { DiagramEdge } from "./diagram-edge"
+import { DiagramNode } from "./diagram-node"
 import { GroupNode } from "./group-node"
 import { IconPickerDialog } from "./icon-picker-dialog"
 import { InsertMenu, type InsertMenuView } from "./insert-menu"
 import { Palette } from "./palette"
 import { TOOL_SHORTCUTS, type CanvasTool, type ToolOptions } from "./tools"
 
-const nodeTypes = { arch: ArchNode, groupNode: GroupNode, annotation: AnnotationNode }
+const nodeTypes = {
+  arch: ArchNode,
+  diagram: DiagramNode,
+  groupNode: GroupNode,
+  annotation: AnnotationNode,
+}
+const edgeTypes = { diagram: DiagramEdge }
 
 const CLICK_TOOLS: CanvasTool[] = ["text", "icon", "comment"]
 
@@ -192,7 +200,7 @@ function CanvasControls() {
             <Button
               variant="ghost"
               size="icon-sm"
-              onClick={() => void fitView({ padding: 72, maxZoom: 1 })}
+              onClick={() => void fitView({ padding: 0.1, maxZoom: 1 })}
               aria-label="Fit view"
               className="rounded-none border-t border-rule"
             >
@@ -487,7 +495,7 @@ function CanvasInner({
 
   useEffect(() => {
     const timer = setTimeout(() => {
-      void fitView({ padding: 72, maxZoom: 1 })
+      void fitView({ padding: 0.1, maxZoom: 1 })
     }, 60)
     return () => clearTimeout(timer)
   }, [fitView])
@@ -497,10 +505,10 @@ function CanvasInner({
       setLayoutAnimating(true)
       useGraphStore.getState().applyLayout()
       setTimeout(() => setLayoutAnimating(false), 380)
-      setTimeout(() => void fitView({ padding: 72, maxZoom: 1, duration: 300 }), 60)
+      setTimeout(() => void fitView({ padding: 0.1, maxZoom: 1, duration: 300 }), 60)
     }
     const fit = () => {
-      setTimeout(() => void fitView({ padding: 72, maxZoom: 1, duration: 300 }), 120)
+      setTimeout(() => void fitView({ padding: 0.1, maxZoom: 1, duration: 300 }), 120)
     }
     window.addEventListener("schematics:auto-layout", handler)
     window.addEventListener("schematics:fit-view", fit)
@@ -643,7 +651,7 @@ function CanvasInner({
     setLayoutAnimating(true)
     useGraphStore.getState().applyLayout()
     setTimeout(() => setLayoutAnimating(false), 380)
-    setTimeout(() => void fitView({ padding: 72, maxZoom: 1, duration: 300 }), 60)
+    setTimeout(() => void fitView({ padding: 0.1, maxZoom: 1, duration: 300 }), 60)
   }
 
   const localPoint = (clientX: number, clientY: number) => {
@@ -865,6 +873,7 @@ function CanvasInner({
         nodes={nodes}
         edges={edges}
         nodeTypes={nodeTypes}
+        edgeTypes={edgeTypes}
         onNodesChange={handleNodesChange}
         onNodeDragStart={handleNodeDragStart}
         onNodeDragStop={(_event, node) => handleNodeDragStop(node)}
@@ -926,7 +935,7 @@ function CanvasInner({
         snapToGrid
         snapGrid={[16, 16]}
         fitView
-        fitViewOptions={{ padding: 72, maxZoom: 1 }}
+        fitViewOptions={{ padding: 0.1, maxZoom: 1 }}
         minZoom={0.2}
         maxZoom={2}
         nodesDraggable={!readOnly && tool === "select"}

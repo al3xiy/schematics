@@ -60,7 +60,13 @@ interface GraphState {
   addGroup: (type: GroupType, position: { x: number; y: number }) => string
   updateNode: (
     id: string,
-    patch: { label?: string; props?: Partial<NodeProps>; color?: ElementColor | null },
+    patch: {
+      label?: string
+      detail?: string | null
+      icon?: string | null
+      props?: Partial<NodeProps>
+      color?: ElementColor | null
+    },
   ) => void
   setNodePosition: (id: string, position: { x: number; y: number }) => void
   setGroupPosition: (id: string, position: { x: number; y: number }) => void
@@ -226,6 +232,12 @@ export const useGraphStore = create<GraphState>()((set, get) => ({
             ? {
                 ...node,
                 ...(patch.label !== undefined ? { label: patch.label.slice(0, 60) } : {}),
+                ...(patch.detail !== undefined
+                  ? { detail: patch.detail ? patch.detail.slice(0, 160) : undefined }
+                  : {}),
+                ...(patch.icon !== undefined
+                  ? { icon: patch.icon ? patch.icon.slice(0, 80) : undefined }
+                  : {}),
                 ...(patch.color !== undefined
                   ? { color: patch.color ?? undefined }
                   : {}),
@@ -244,6 +256,11 @@ export const useGraphStore = create<GraphState>()((set, get) => ({
           node.id === id
             ? { ...node, position: { x: snap(position.x), y: snap(position.y) } }
             : node,
+        ),
+        edges: state.graph.edges.map((edge) =>
+          edge.source === id || edge.target === id
+            ? { ...edge, routing: undefined }
+            : edge,
         ),
       },
       dirty: true,
@@ -265,6 +282,9 @@ export const useGraphStore = create<GraphState>()((set, get) => ({
   moveGroupBy: (id, delta) =>
     set((state) => {
       const ids = descendantGroups(state.graph.groups, id)
+      const movedNodes = state.graph.nodes.filter(
+        (node) => node.parentId && ids.has(node.parentId),
+      )
       return {
         graph: {
           ...state.graph,
@@ -290,6 +310,12 @@ export const useGraphStore = create<GraphState>()((set, get) => ({
                 }
               : node,
           ),
+          edges: state.graph.edges.map((edge) => {
+            const affected = movedNodes.some(
+              (node) => node.id === edge.source || node.id === edge.target,
+            )
+            return affected ? { ...edge, routing: undefined } : edge
+          }),
         },
         dirty: true,
       }
@@ -602,7 +628,11 @@ export const useGraphStore = create<GraphState>()((set, get) => ({
   applyLayout: () =>
     set((state) => {
       if (state.graph.nodes.length === 0 && state.graph.groups.length === 0) return state
-      return withHistory(state, layoutGraph(state.graph))
+      const laid = layoutGraph(state.graph)
+      return withHistory(state, {
+        ...laid,
+        edges: laid.edges.map((edge) => ({ ...edge, routing: undefined })),
+      })
     }),
 
   setSelection: (selection) => set({ selection }),

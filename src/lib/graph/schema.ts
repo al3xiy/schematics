@@ -2,6 +2,20 @@ import { z } from "zod"
 
 export const SCHEMA_VERSION = 1 as const
 
+/** Node kinds used by the Eraser-style diagram generation pipeline. */
+export const FLOW_NODE_KINDS = [
+  "start",
+  "step",
+  "decision",
+  "end",
+  "failure",
+  "store",
+  "external",
+  "actor",
+] as const
+export const FlowNodeKind = z.enum(FLOW_NODE_KINDS)
+export type FlowNodeKind = z.infer<typeof FlowNodeKind>
+
 export const NODE_KINDS = [
   "client",
   "cdn",
@@ -25,6 +39,7 @@ export const NODE_KINDS = [
   "llm-provider",
   "email",
   "inbox",
+  ...FLOW_NODE_KINDS,
 ] as const
 export const NodeKind = z.enum(NODE_KINDS)
 export type NodeKind = z.infer<typeof NodeKind>
@@ -73,6 +88,10 @@ export const GraphNode = z.object({
   id: z.string(),
   kind: NodeKind,
   label: z.string().min(1).max(60),
+  /** Secondary line for generated flow nodes (technology, action detail). */
+  detail: z.string().max(160).optional(),
+  /** Optional Lucide icon name for generated flow nodes. */
+  icon: z.string().max(80).optional(),
   position: z.object({ x: z.number(), y: z.number() }),
   parentId: z.string().optional(),
   color: ElementColor.optional(),
@@ -116,6 +135,12 @@ export const EDGE_PROTOCOLS = [
 export const EdgeProtocol = z.enum(EDGE_PROTOCOLS)
 export type EdgeProtocol = z.infer<typeof EdgeProtocol>
 
+export const AnnotationPoint = z.object({
+  x: z.number(),
+  y: z.number(),
+})
+export type AnnotationPoint = z.infer<typeof AnnotationPoint>
+
 export const GraphEdge = z.object({
   id: z.string(),
   source: z.string(),
@@ -129,6 +154,8 @@ export const GraphEdge = z.object({
   strokeStyle: z.enum(["solid", "dashed", "dotted"]).optional(),
   freeform: z.boolean().optional(),
   arrowEnd: z.boolean().optional(),
+  /** ELK-computed orthogonal route in absolute canvas coordinates. */
+  routing: z.array(AnnotationPoint).optional(),
 })
 export type GraphEdge = z.infer<typeof GraphEdge>
 
@@ -154,12 +181,6 @@ export const ANNOTATION_KINDS = [
 ] as const
 export const AnnotationKind = z.enum(ANNOTATION_KINDS)
 export type AnnotationKind = z.infer<typeof AnnotationKind>
-
-export const AnnotationPoint = z.object({
-  x: z.number(),
-  y: z.number(),
-})
-export type AnnotationPoint = z.infer<typeof AnnotationPoint>
 
 export const AnnotationDevice = z.enum(["browser", "phone", "tablet"])
 export type AnnotationDevice = z.infer<typeof AnnotationDevice>
@@ -191,6 +212,13 @@ export const GraphAnnotation = z.object({
 })
 export type GraphAnnotation = z.infer<typeof GraphAnnotation>
 
+export const DiagramMeta = z.object({
+  type: z.enum(["flowchart", "architecture", "sequence", "erd"]),
+  direction: z.enum(["right", "down"]),
+  assumptions: z.array(z.string().max(240)).max(12).default([]),
+})
+export type DiagramMeta = z.infer<typeof DiagramMeta>
+
 export const Graph = z.object({
   schemaVersion: z.literal(SCHEMA_VERSION),
   nodes: z.array(GraphNode),
@@ -200,6 +228,8 @@ export const Graph = z.object({
   annotations: z.array(GraphAnnotation).optional(),
   /** Free-form markdown document shown in Document / Both views. */
   document: z.string().max(50_000).optional(),
+  /** Metadata from the Eraser-style diagram generation pipeline. */
+  diagram: DiagramMeta.optional(),
 })
 export type Graph = z.infer<typeof Graph>
 
@@ -345,4 +375,8 @@ export const emptyGraph = (): Graph => ({
 
 export function isNodeKind(value: string): value is NodeKind {
   return (NODE_KINDS as readonly string[]).includes(value)
+}
+
+export function isFlowNodeKind(value: string): value is FlowNodeKind {
+  return (FLOW_NODE_KINDS as readonly string[]).includes(value)
 }

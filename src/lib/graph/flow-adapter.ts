@@ -1,15 +1,18 @@
 import { MarkerType, type Edge, type Node } from "@xyflow/react"
 
 import type { Severity } from "@/lib/rules/types"
-import type {
-  ElementColor,
-  Graph,
-  GraphAnnotation,
-  GraphEdge,
-  GraphNode,
-  GroupType,
-  NodeKind,
-  NodeProps,
+import { sizeForDiagramNode } from "@/lib/diagram/sizing"
+import {
+  isFlowNodeKind,
+  type AnnotationPoint,
+  type ElementColor,
+  type Graph,
+  type GraphAnnotation,
+  type GraphEdge,
+  type GraphNode,
+  type GroupType,
+  type NodeKind,
+  type NodeProps,
 } from "./schema"
 import {
   CATALOG,
@@ -25,6 +28,8 @@ export const GRID = 16
 export interface ArchNodeData extends Record<string, unknown> {
   kind: NodeKind
   label: string
+  detail?: string
+  icon?: string
   technology?: string
   color: ElementColor
   props: NodeProps
@@ -43,11 +48,19 @@ export interface AnnotationNodeData extends Record<string, unknown> {
   selected?: boolean
 }
 
+export interface FlowEdgeData extends Record<string, unknown> {
+  async: boolean
+  protocol: string
+  route?: AnnotationPoint[]
+  label?: string
+}
+
 export type ArchFlowNode = Node<ArchNodeData, "arch">
+export type DiagramFlowNode = Node<ArchNodeData, "diagram">
 export type GroupFlowNode = Node<GroupNodeData, "groupNode">
 export type AnnotationFlowNode = Node<AnnotationNodeData, "annotation">
-export type FlowNode = ArchFlowNode | GroupFlowNode | AnnotationFlowNode
-export type FlowEdge = Edge<{ async: boolean; protocol: string }>
+export type FlowNode = ArchFlowNode | DiagramFlowNode | GroupFlowNode | AnnotationFlowNode
+export type FlowEdge = Edge<FlowEdgeData>
 
 export const snap = (value: number) => Math.round(value / GRID) * GRID
 
@@ -108,25 +121,43 @@ export function toFlow(
     }
   })
 
-  const nodeNodes: ArchFlowNode[] = graph.nodes.map((node) => {
+  const nodeNodes: (ArchFlowNode | DiagramFlowNode)[] = graph.nodes.map((node) => {
     const parent =
       node.parentId && groupMap.has(node.parentId)
         ? groupMap.get(node.parentId)
         : undefined
+    const position = parent
+      ? { x: node.position.x - parent.position.x, y: node.position.y - parent.position.y }
+      : node.position
+    const data: ArchNodeData = {
+      kind: node.kind,
+      label: node.label,
+      detail: node.detail,
+      icon: node.icon,
+      technology: node.props.technology,
+      color: nodeColor(node),
+      props: node.props,
+      highlight: highlighted.has(node.id) ? (highlight?.severity ?? null) : null,
+    }
+    if (isFlowNodeKind(node.kind)) {
+      const size = sizeForDiagramNode(node.kind, node.label, node.detail)
+      return {
+        id: node.id,
+        type: "diagram",
+        position,
+        data,
+        parentId: parent?.id,
+        style: { width: size.width, height: size.height },
+        draggable,
+        selectable: true,
+        zIndex: 1,
+      }
+    }
     return {
       id: node.id,
       type: "arch",
-      position: parent
-        ? { x: node.position.x - parent.position.x, y: node.position.y - parent.position.y }
-        : node.position,
-      data: {
-        kind: node.kind,
-        label: node.label,
-        technology: node.props.technology,
-        color: nodeColor(node),
-        props: node.props,
-        highlight: highlighted.has(node.id) ? (highlight?.severity ?? null) : null,
-      },
+      position,
+      data,
       parentId: parent?.id,
       draggable,
       selectable: true,
@@ -160,6 +191,7 @@ export function toFlow(
 
   const edges: FlowEdge[] = graph.edges.map((edge) => {
     const freeform = Boolean(edge.freeform)
+    const hasDiagramRoute = Boolean(edge.routing && edge.routing.length >= 2)
     const color = edge.color
       ? ELEMENT_COLOR_HEX[edge.color]
       : freeform
@@ -173,16 +205,25 @@ export function toFlow(
           : undefined
       : edge.async
         ? "5 4"
-        : undefined
+        : edge.strokeStyle === "dashed"
+          ? "5 4"
+          : edge.strokeStyle === "dotted"
+            ? "2 4"
+            : undefined
     return {
       id: edge.id,
       source: edge.source,
       target: edge.target,
       sourceHandle: edge.sourceHandle,
       targetHandle: edge.targetHandle,
-      type: freeform ? "straight" : "smoothstep",
-      label: edge.label,
-      data: { async: edge.async, protocol: edge.protocol },
+      type: hasDiagramRoute ? "diagram" : freeform ? "straight" : "smoothstep",
+      ...(hasDiagramRoute ? {} : { label: edge.label }),
+      data: {
+        async: edge.async,
+        protocol: edge.protocol,
+        route: edge.routing,
+        label: edge.label,
+      },
       reconnectable: true,
       interactionWidth: 20,
       markerEnd:
@@ -192,21 +233,26 @@ export function toFlow(
               type: MarkerType.ArrowClosed,
               width: freeform ? 12 : 14,
               height: freeform ? 12 : 14,
-              color,
+              color: hasDiagramRoute ? "#8b93a1" : color,
             },
       style: {
         ...(dash ? { strokeDasharray: dash } : {}),
         ...(freeform ? { stroke: color, strokeWidth: 1.5 } : {}),
+        ...(hasDiagramRoute && edge.async ? { strokeDasharray: "5 4" } : {}),
       },
-      labelStyle: {
-        fill: "#d7dbe2",
-        fontSize: 11,
-        fontWeight: 400,
-        fontFamily: "inherit",
-      },
-      labelBgStyle: { fill: "#17181b", stroke: "none" },
-      labelBgPadding: [5, 2],
-      labelBgBorderRadius: 4,
+      ...(hasDiagramRoute
+        ? {}
+        : {
+            labelStyle: {
+              fill: "#d7dbe2",
+              fontSize: 11,
+              fontWeight: 400,
+              fontFamily: "inherit",
+            },
+            labelBgStyle: { fill: "#131417", stroke: "none" },
+            labelBgPadding: [5, 2] as [number, number],
+            labelBgBorderRadius: 4,
+          }),
     }
   })
 

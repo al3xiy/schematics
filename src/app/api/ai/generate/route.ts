@@ -1,12 +1,13 @@
 import { z } from "zod"
 
 import { generateArchitecture } from "@/lib/ai/generate"
+import { DiagramGenerationError } from "@/lib/diagram/generate"
 import { consumeAiQuota } from "@/lib/ai/quota"
 import { getSessionUser } from "@/lib/auth/server"
 import { ScaleTier } from "@/lib/graph/schema"
 
 export const runtime = "nodejs"
-export const maxDuration = 60
+export const maxDuration = 120
 
 const bodySchema = z.object({
   prompt: z.string().trim().min(3, "Describe the system you want."),
@@ -53,8 +54,30 @@ export async function POST(request: Request) {
       error instanceof Error &&
       (error.name === "TimeoutError" || error.name === "AbortError")
     if (process.env.NODE_ENV !== "production") {
-      const details = error as { name?: string; message?: string; responseBody?: string; statusCode?: number }
-      console.error("AI generate failed", details.name, details.statusCode, details.message, String(details.responseBody ?? "").slice(0, 2000))
+      const details = error as {
+        name?: string
+        message?: string
+        responseBody?: string
+        statusCode?: number
+        issues?: string[]
+      }
+      console.error(
+        "AI generate failed",
+        details.name,
+        details.statusCode,
+        details.message,
+        Array.isArray(details.issues) ? details.issues.slice(0, 10) : undefined,
+        String(details.responseBody ?? "").slice(0, 2000),
+      )
+    }
+    if (error instanceof DiagramGenerationError) {
+      return Response.json(
+        {
+          error:
+            "The model returned a diagram that still failed validation. Try rewording the request.",
+        },
+        { status: 422 },
+      )
     }
     return Response.json(
       {
