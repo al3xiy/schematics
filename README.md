@@ -7,6 +7,10 @@ An Eraser-style AI architecture canvas. Describe the product you want in AI chat
 - **AI chat → architecture:** The right-hand AI chat panel takes a plain-English product description and returns a complete typed architecture graph. Follow-up prompts edit the existing diagram and are undoable. Generation is grounded in the prompt: it uses only the stack, services and flow you mention, never adds unmentioned components, and reports any assumptions explicitly.
 - **Eraser-like canvas:** Plain dark infinite canvas with nested containers, colour-coded node cards, cylinder databases, icons, labelled solid and dashed async edges.
 - **Freeform drawing tools:** Select, rectangle, ellipse, arrow, line, free draw, text, icon (free Lucide icon picker, 250+ icons), figure/section, comment, shapes (diamond, cylinder, hexagon, document, parallelogram), device frames, code blocks and image insert.
+  - Text tool places an inline editable text box immediately; double-click shapes, labels, sections, comments, icons or code blocks to edit their text in place.
+  - Shapes have connection handles on all four sides; drag from a handle (in Select, Line or Arrow mode) to connect elements. Connector edges follow moved/resized elements, show blue reconnection endpoints when selected, and endpoints can be dragged to reconnect.
+  - Elements use compact default sizes and are resizable with selection resize handles; sizes/positions persist.
+  - The right sidebar (AI Chat, Properties, Review, Trade-offs) has a collapse button and a floating Show panel button for a larger canvas.
 - **Insert menu (`+` or `/`):**
   - **AI Chat** — open the chat sidebar.
   - **Diagram as Code** — Flow Chart, Cloud Architecture, BPMN, Entity Relationship, Sequence and Freeform; each choice spins up a real example onto the canvas (plus an optional code editor).

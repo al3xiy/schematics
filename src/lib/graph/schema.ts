@@ -123,6 +123,12 @@ export const GraphEdge = z.object({
   protocol: EdgeProtocol.default("https"),
   async: z.boolean().default(false),
   label: z.string().max(60).optional(),
+  sourceHandle: z.string().max(30).optional(),
+  targetHandle: z.string().max(30).optional(),
+  color: ElementColor.optional(),
+  strokeStyle: z.enum(["solid", "dashed", "dotted"]).optional(),
+  freeform: z.boolean().optional(),
+  arrowEnd: z.boolean().optional(),
 })
 export type GraphEdge = z.infer<typeof GraphEdge>
 

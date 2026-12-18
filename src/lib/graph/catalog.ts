@@ -291,6 +291,16 @@ export const GROUP_CATALOG: Record<
 
 export const GROUP_DEFAULT_COLOR: ElementColor = "white"
 
+export const ELEMENT_COLOR_HEX: Record<ElementColor, string> = {
+  blue: "#4b8df8",
+  green: "#35b56f",
+  yellow: "#dfb143",
+  orange: "#ef8b3c",
+  purple: "#a273f5",
+  red: "#ef6b6b",
+  white: "#c9ced8",
+}
+
 export function nodeColor(node: {
   kind: NodeKind
   color?: ElementColor | null

@@ -3,7 +3,10 @@
 import dynamic from "next/dynamic"
 import { useRouter } from "next/navigation"
 import { useCallback, useEffect, useRef, useState } from "react"
+import { PanelRightOpen } from "lucide-react"
 import { toast } from "sonner"
+
+import { Icon } from "@/components/icon"
 
 import {
   createDesign,
@@ -635,7 +638,7 @@ export function EditorShell({
         </div>
       ) : null}
 
-      <div className="min-h-0 flex-1">
+      <div className="relative min-h-0 flex-1">
         {compact ? (
           mainView
         ) : chatOpen ? (
@@ -652,12 +655,26 @@ export function EditorShell({
                 designId={designId}
                 onRequireAuth={() => setAuthPrompt("ai")}
                 readOnly={compact}
+                onCollapse={() => setChatOpen(false)}
               />
             </ResizablePanel>
           </ResizablePanelGroup>
         ) : (
           mainView
         )}
+        {!compact && !chatOpen ? (
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => setChatOpen(true)}
+            className="absolute top-3 right-3 z-30 h-8 gap-2 rounded-lg bg-panel/95 shadow-lg backdrop-blur"
+            aria-label="Show right panel"
+          >
+            <Icon icon={PanelRightOpen} size={14} />
+            Show panel
+          </Button>
+        ) : null}
       </div>
 
       <Sheet open={panelSheet} onOpenChange={setPanelSheet}>

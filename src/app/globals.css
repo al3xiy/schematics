@@ -575,9 +575,7 @@
   background: transparent;
 }
 
-.annotation-flow-node.selected .annotation-section,
-.annotation-flow-node.selected .annotation-line,
-.annotation-flow-node.selected > div {
+.annotation-flow-node.selected .annotation-content {
   outline: 1px solid var(--draft);
   outline-offset: 3px;
   border-radius: 4px;
@@ -586,6 +584,52 @@
 .annotation-section {
   position: relative;
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.02);
+}
+
+.annotation-handle {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  border: 1.5px solid #4b8df8;
+  background: #131417;
+  z-index: 5;
+}
+
+.annotation-flow-node:hover .annotation-handle,
+.annotation-flow-node.selected .annotation-handle,
+.tool-connector .annotation-handle,
+.connecting .annotation-handle,
+.react-flow__handle.connectingfrom,
+.react-flow__handle.connectingto {
+  opacity: 1;
+}
+
+.annotation-handle:hover {
+  background: #4b8df8;
+}
+
+.react-flow__resize-control.line {
+  border-color: rgba(75, 141, 248, 0.55);
+  z-index: 4;
+}
+
+.react-flow__resize-control.handle {
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+  background: #131417;
+  border: 1.5px solid #4b8df8;
+  z-index: 6;
+}
+
+.react-flow__edge.selected .react-flow__edgeupdater {
+  fill: #4b8df8;
+  stroke: #ffffff;
+  stroke-width: 1.5;
+}
+
+.react-flow__edge:hover .react-flow__edgeupdater {
+  fill: rgba(75, 141, 248, 0.65);
 }
 
 /* Landing hero edge draw-in */

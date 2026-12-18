@@ -11,7 +11,12 @@ import type {
   NodeKind,
   NodeProps,
 } from "./schema"
-import { CATALOG, GROUP_DEFAULT_COLOR, nodeColor } from "./catalog"
+import {
+  CATALOG,
+  ELEMENT_COLOR_HEX,
+  GROUP_DEFAULT_COLOR,
+  nodeColor,
+} from "./catalog"
 
 export const NODE_WIDTH = 176
 export const NODE_HEIGHT = 64
@@ -34,6 +39,7 @@ export interface GroupNodeData extends Record<string, unknown> {
 
 export interface AnnotationNodeData extends Record<string, unknown> {
   annotation: GraphAnnotation
+  readOnly?: boolean
   selected?: boolean
 }
 
@@ -132,7 +138,7 @@ export function toFlow(
       id: annotation.id,
       type: "annotation",
       position: annotation.position,
-      data: { annotation },
+      data: { annotation, readOnly: options.readOnly },
       style: {
         width: Math.max(8, annotation.size.width),
         height: Math.max(8, annotation.size.height),
@@ -152,30 +158,57 @@ export function toFlow(
     }),
   )
 
-  const edges: FlowEdge[] = graph.edges.map((edge) => ({
-    id: edge.id,
-    source: edge.source,
-    target: edge.target,
-    type: "smoothstep",
-    label: edge.label,
-    data: { async: edge.async, protocol: edge.protocol },
-    markerEnd: {
-      type: MarkerType.ArrowClosed,
-      width: 14,
-      height: 14,
-      color: "#8b93a1",
-    },
-    style: edge.async ? { strokeDasharray: "5 4" } : undefined,
-    labelStyle: {
-      fill: "#d7dbe2",
-      fontSize: 11,
-      fontWeight: 400,
-      fontFamily: "inherit",
-    },
-    labelBgStyle: { fill: "#17181b", stroke: "none" },
-    labelBgPadding: [5, 2],
-    labelBgBorderRadius: 4,
-  }))
+  const edges: FlowEdge[] = graph.edges.map((edge) => {
+    const freeform = Boolean(edge.freeform)
+    const color = edge.color
+      ? ELEMENT_COLOR_HEX[edge.color]
+      : freeform
+        ? "#c9ced8"
+        : "#8b93a1"
+    const dash = freeform
+      ? edge.strokeStyle === "dashed"
+        ? "6 4"
+        : edge.strokeStyle === "dotted"
+          ? "2 4"
+          : undefined
+      : edge.async
+        ? "5 4"
+        : undefined
+    return {
+      id: edge.id,
+      source: edge.source,
+      target: edge.target,
+      sourceHandle: edge.sourceHandle,
+      targetHandle: edge.targetHandle,
+      type: freeform ? "straight" : "smoothstep",
+      label: edge.label,
+      data: { async: edge.async, protocol: edge.protocol },
+      reconnectable: true,
+      interactionWidth: 20,
+      markerEnd:
+        edge.arrowEnd === false
+          ? undefined
+          : {
+              type: MarkerType.ArrowClosed,
+              width: freeform ? 12 : 14,
+              height: freeform ? 12 : 14,
+              color,
+            },
+      style: {
+        ...(dash ? { strokeDasharray: dash } : {}),
+        ...(freeform ? { stroke: color, strokeWidth: 1.5 } : {}),
+      },
+      labelStyle: {
+        fill: "#d7dbe2",
+        fontSize: 11,
+        fontWeight: 400,
+        fontFamily: "inherit",
+      },
+      labelBgStyle: { fill: "#17181b", stroke: "none" },
+      labelBgPadding: [5, 2],
+      labelBgBorderRadius: 4,
+    }
+  })
 
   return { nodes: [...groupNodes, ...annotationNodes, ...nodeNodes], edges }
 }

@@ -233,3 +233,30 @@ Assumptions and deviations made while building Schematics 0.0.1. Newest last.
 - Removed the RAG chatbot architecture preset from the Diagram Catalog and
   replaced the RAG chat example prompt; default new-file title is "Untitled
   File".
+
+## 2026-12-18 — Text editing, resizable elements, connectors, collapsible panel
+
+- Text tool now places an inline textarea immediately focused and editable (with
+  a guard so the click that creates it doesn't clear editing via the React Flow
+  pane click). Double-clicking text/shapes/labels/sections/comments/icons/code/
+  tables enters inline editing; blur commits, empty text annotations are
+  removed; Enter commits single-line text, Escape exits editing.
+- Freeform elements now have four source connection handles and React Flow runs
+  in `ConnectionMode.Loose`, so handles connect in any direction. Connector
+  edges are stored in `Graph.edges` with optional `sourceHandle`, `targetHandle`,
+  `freeform`, `arrowEnd`, `color` and `strokeStyle` fields (additive within
+  schemaVersion 1). Line mode connects without an arrowhead, Arrow/Select mode
+  connects with an arrowhead; dragging from handles in Select mode also makes a
+  connector. Edges are reconnectable (`edgesReconnectable` + `onReconnect`) and
+  show blue endpoint anchors when selected, matching Eraser. Moving or resizing
+  elements updates edges because they are anchored to node handles.
+- Elements are resizable via React Flow `NodeResizer` on selection (minimum
+  24×16, history snapshot on resize start); dimensions changes are written to
+  annotation sizes. Default annotation sizes were reduced to compact sizes
+  (rectangle 128×64, ellipse 96×96, text 112×32, icon 40×40, etc.) and text
+  font defaults to 14px.
+- Right panel is collapsible from a button in its tab bar; when collapsed a
+  floating "Show panel" button restores it and the canvas takes the full width.
+  Top-bar chat toggle still works.
+- Added `.annotation-content` selection outline, blue connection handle dots,
+  resize handle styling and selected-edge endpoint dot styles.

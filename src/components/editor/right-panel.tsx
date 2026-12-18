@@ -1,5 +1,8 @@
 "use client"
 
+import { PanelRightClose } from "lucide-react"
+
+import { Icon } from "@/components/icon"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { ChatPanel } from "./chat-panel"
 import { PropertiesPanel } from "./properties-panel"
@@ -15,6 +18,7 @@ interface RightPanelProps {
   designId?: string
   onRequireAuth?: () => void
   readOnly?: boolean
+  onCollapse?: () => void
 }
 
 export function RightPanel({
@@ -24,6 +28,7 @@ export function RightPanel({
   designId,
   onRequireAuth,
   readOnly = false,
+  onCollapse,
 }: RightPanelProps) {
   return (
     <Tabs
@@ -31,35 +36,48 @@ export function RightPanel({
       onValueChange={(value) => onTabChange(value as RightTab)}
       className="flex h-full flex-col gap-0 bg-panel"
     >
-      <TabsList
-        variant="line"
-        className="grid h-11 w-full shrink-0 grid-cols-4 justify-stretch rounded-none border-b border-rule bg-panel p-0"
-      >
-        <TabsTrigger
-          value="chat"
-          className="rounded-none px-1 text-[12px] font-normal data-active:font-normal"
+      <div className="flex shrink-0 items-stretch border-b border-rule bg-panel">
+        <TabsList
+          variant="line"
+          className="grid h-11 min-w-0 flex-1 grid-cols-4 justify-stretch rounded-none border-0 bg-panel p-0"
         >
-          AI Chat
-        </TabsTrigger>
-        <TabsTrigger
-          value="properties"
-          className="rounded-none px-1 text-[12px] font-normal data-active:font-normal"
-        >
-          Properties
-        </TabsTrigger>
-        <TabsTrigger
-          value="review"
-          className="rounded-none px-1 text-[12px] font-normal data-active:font-normal"
-        >
-          Review
-        </TabsTrigger>
-        <TabsTrigger
-          value="tradeoffs"
-          className="rounded-none px-1 text-[12px] font-normal data-active:font-normal"
-        >
-          Trade-offs
-        </TabsTrigger>
-      </TabsList>
+          <TabsTrigger
+            value="chat"
+            className="rounded-none px-1 text-[12px] font-normal data-active:font-normal"
+          >
+            AI Chat
+          </TabsTrigger>
+          <TabsTrigger
+            value="properties"
+            className="rounded-none px-1 text-[12px] font-normal data-active:font-normal"
+          >
+            Properties
+          </TabsTrigger>
+          <TabsTrigger
+            value="review"
+            className="rounded-none px-1 text-[12px] font-normal data-active:font-normal"
+          >
+            Review
+          </TabsTrigger>
+          <TabsTrigger
+            value="tradeoffs"
+            className="rounded-none px-1 text-[12px] font-normal data-active:font-normal"
+          >
+            Trade-offs
+          </TabsTrigger>
+        </TabsList>
+        {onCollapse ? (
+          <button
+            type="button"
+            onClick={onCollapse}
+            aria-label="Collapse panel"
+            title="Collapse panel"
+            className="flex w-9 shrink-0 items-center justify-center border-l border-rule text-graphite transition-colors hover:bg-elevated hover:text-ink"
+          >
+            <Icon icon={PanelRightClose} size={15} />
+          </button>
+        ) : null}
+      </div>
 
       <TabsContent value="chat" className="min-h-0 flex-1 overflow-hidden">
         <ChatPanel

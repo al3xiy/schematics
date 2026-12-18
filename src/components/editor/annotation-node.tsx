@@ -1,25 +1,70 @@
 "use client"
 
-import type { NodeProps } from "@xyflow/react"
+import { Handle, NodeResizer, Position, type NodeProps } from "@xyflow/react"
 import { DynamicIcon, iconNames, type IconName } from "lucide-react/dynamic"
+import { useEffect, useRef } from "react"
 
+import { ELEMENT_COLOR_HEX } from "@/lib/graph/catalog"
 import type { AnnotationFlowNode } from "@/lib/graph/flow-adapter"
-import type { ElementColor, GraphAnnotation } from "@/lib/graph/schema"
-
-const COLOR_HEX: Record<ElementColor, string> = {
-  blue: "#4b8df8",
-  green: "#35b56f",
-  yellow: "#dfb143",
-  orange: "#ef8b3c",
-  purple: "#a273f5",
-  red: "#ef6b6b",
-  white: "#c9ced8",
-}
+import type { AnnotationKind, GraphAnnotation } from "@/lib/graph/schema"
+import { useGraphStore } from "@/stores/graph-store"
 
 const LUCIDE_NAMES = new Set<string>(iconNames)
 
+const TEXT_KINDS: AnnotationKind[] = [
+  "text",
+  "section",
+  "comment",
+  "code",
+  "icon",
+  "table",
+  "rectangle",
+  "ellipse",
+  "diamond",
+  "cylinder",
+  "hexagon",
+  "document",
+  "parallelogram",
+]
+
+const RESIZE_KINDS: AnnotationKind[] = [
+  "rectangle",
+  "ellipse",
+  "diamond",
+  "cylinder",
+  "hexagon",
+  "document",
+  "parallelogram",
+  "text",
+  "icon",
+  "section",
+  "comment",
+  "code",
+  "image",
+  "device",
+  "table",
+]
+
+const CONNECT_KINDS: AnnotationKind[] = [
+  "rectangle",
+  "ellipse",
+  "diamond",
+  "cylinder",
+  "hexagon",
+  "document",
+  "parallelogram",
+  "text",
+  "icon",
+  "section",
+  "comment",
+  "code",
+  "image",
+  "device",
+  "table",
+]
+
 export function annotationColor(annotation: GraphAnnotation): string {
-  return COLOR_HEX[annotation.color ?? "white"] ?? COLOR_HEX.white
+  return ELEMENT_COLOR_HEX[annotation.color ?? "white"] ?? ELEMENT_COLOR_HEX.white
 }
 
 function pointsFor(annotation: GraphAnnotation) {
@@ -43,7 +88,7 @@ function ArrowHead({
   const prev = points[points.length - 2]
   if (!last || !prev) return null
   const angle = Math.atan2(last.y - prev.y, last.x - prev.x)
-  const size = 10
+  const size = 8
   const spread = 0.5
   const p1 = {
     x: last.x - size * Math.cos(angle - spread),
@@ -75,14 +120,14 @@ function ShapeSvg({ annotation }: { annotation: GraphAnnotation }) {
     fill: color,
     fillOpacity: 0.08,
     stroke: color,
-    strokeWidth: 1.5,
+    strokeWidth: 1.4,
     strokeDasharray: dash,
   }
   const pad = 1.5
 
   switch (annotation.kind) {
     case "rectangle":
-      return <rect x={pad} y={pad} width={w - pad * 2} height={h - pad * 2} rx={8} {...common} />
+      return <rect x={pad} y={pad} width={w - pad * 2} height={h - pad * 2} rx={7} {...common} />
     case "ellipse":
       return (
         <ellipse
@@ -117,12 +162,12 @@ function ShapeSvg({ annotation }: { annotation: GraphAnnotation }) {
     case "document":
       return (
         <path
-          d={`M ${pad} ${pad} H ${w - pad} V ${h - 14} C ${w * 0.72} ${h + 1}, ${w * 0.38} ${h - 28}, ${pad} ${h - 8} Z`}
+          d={`M ${pad} ${pad} H ${w - pad} V ${h - 12} C ${w * 0.72} ${h + 1}, ${w * 0.38} ${h - 22}, ${pad} ${h - 7} Z`}
           {...common}
         />
       )
     case "cylinder": {
-      const ry = Math.min(16, h * 0.16)
+      const ry = Math.min(12, h * 0.16)
       return (
         <g {...common}>
           <path
@@ -166,10 +211,7 @@ function LineSvg({ annotation }: { annotation: GraphAnnotation }) {
   const last = points[points.length - 1]
   const labelPoint =
     first && last
-      ? {
-          x: (first.x + last.x) / 2,
-          y: (first.y + last.y) / 2 - 6,
-        }
+      ? { x: (first.x + last.x) / 2, y: (first.y + last.y) / 2 - 6 }
       : null
   return (
     <svg className="h-full w-full overflow-visible" aria-hidden="true">
@@ -177,7 +219,7 @@ function LineSvg({ annotation }: { annotation: GraphAnnotation }) {
         points={pointString}
         fill="none"
         stroke={color}
-        strokeWidth={1.6}
+        strokeWidth={1.5}
         strokeLinecap="round"
         strokeDasharray={dash}
       />
@@ -207,29 +249,26 @@ function TableAnnotation({ annotation }: { annotation: GraphAnnotation }) {
   return (
     <div className="flex h-full w-full flex-col overflow-hidden rounded-lg border border-rule-strong bg-[#1b1d21] shadow-lg">
       <div
-        className="flex shrink-0 items-center justify-between border-b px-3 py-2"
+        className="flex shrink-0 items-center justify-between border-b px-2.5 py-1.5"
         style={{ borderColor: color, background: `${color}14` }}
       >
-        <span className="truncate text-[12px] font-medium text-ink">
+        <span className="truncate text-[11px] font-medium text-ink">
           {annotation.text || "Table"}
         </span>
-        <span
-          className="ml-2 h-2 w-2 shrink-0 rounded-full"
-          style={{ background: color }}
-        />
+        <span className="ml-2 h-2 w-2 shrink-0 rounded-full" style={{ background: color }} />
       </div>
       <div className="min-h-0 flex-1 overflow-hidden">
         {columns.length > 0 ? (
           columns.map((column, index) => (
             <div
               key={`${column.name}-${index}`}
-              className="flex items-center justify-between gap-2 border-b border-rule/60 px-3 py-[5px] text-[10.5px] leading-4 last:border-b-0"
+              className="flex items-center justify-between gap-2 border-b border-rule/60 px-2.5 py-[3px] text-[10px] leading-4 last:border-b-0"
             >
               <span className="min-w-0 truncate text-ink">{column.name}</span>
-              <span className="flex shrink-0 items-center gap-1.5 text-graphite">
+              <span className="flex shrink-0 items-center gap-1 text-graphite">
                 <span>{column.type}</span>
                 {column.key ? (
-                  <span className="rounded-sm bg-elevated px-1 text-[9px] text-node-blue">
+                  <span className="rounded-sm bg-elevated px-1 text-[8px] text-node-blue">
                     {column.key}
                   </span>
                 ) : null}
@@ -237,7 +276,7 @@ function TableAnnotation({ annotation }: { annotation: GraphAnnotation }) {
             </div>
           ))
         ) : (
-          <div className="p-3 text-[11px] text-graphite">No columns</div>
+          <div className="p-2 text-[10px] text-graphite">No columns</div>
         )}
       </div>
     </div>
@@ -250,18 +289,18 @@ function DeviceFrame({ annotation }: { annotation: GraphAnnotation }) {
   if (device === "phone") {
     return (
       <div
-        className="relative flex h-full w-full flex-col rounded-[22px] border-2 p-2"
+        className="relative flex h-full w-full flex-col rounded-[18px] border-2 p-1.5"
         style={{ borderColor: color, background: "#191b1f" }}
       >
-        <div className="mx-auto mb-1.5 h-1.5 w-12 rounded-full bg-white/20" />
-        <div className="flex-1 rounded-[14px] border border-white/5 bg-black/20" />
+        <div className="mx-auto mb-1 h-1 w-8 rounded-full bg-white/20" />
+        <div className="flex-1 rounded-[12px] border border-white/5 bg-black/20" />
       </div>
     )
   }
   if (device === "tablet") {
     return (
       <div
-        className="flex h-full w-full flex-col rounded-2xl border-2 p-3"
+        className="flex h-full w-full flex-col rounded-xl border-2 p-2"
         style={{ borderColor: color, background: "#191b1f" }}
       >
         <div className="flex-1 rounded-lg border border-white/5 bg-black/20" />
@@ -270,22 +309,94 @@ function DeviceFrame({ annotation }: { annotation: GraphAnnotation }) {
   }
   return (
     <div
-      className="flex h-full w-full flex-col overflow-hidden rounded-xl border"
+      className="flex h-full w-full flex-col overflow-hidden rounded-lg border"
       style={{ borderColor: color, background: "#191b1f" }}
     >
-      <div className="flex h-7 shrink-0 items-center gap-1.5 border-b border-white/10 px-2.5">
-        <span className="h-2 w-2 rounded-full bg-node-red/80" />
-        <span className="h-2 w-2 rounded-full bg-node-yellow/80" />
-        <span className="h-2 w-2 rounded-full bg-node-green/80" />
-        <span className="ml-2 h-3 flex-1 rounded bg-white/5" />
+      <div className="flex h-5 shrink-0 items-center gap-1 border-b border-white/10 px-2">
+        <span className="h-1.5 w-1.5 rounded-full bg-node-red/80" />
+        <span className="h-1.5 w-1.5 rounded-full bg-node-yellow/80" />
+        <span className="h-1.5 w-1.5 rounded-full bg-node-green/80" />
+        <span className="ml-1.5 h-2 flex-1 rounded bg-white/5" />
       </div>
       <div className="flex-1 bg-black/10" />
     </div>
   )
 }
 
-export function AnnotationNode({ data }: NodeProps<AnnotationFlowNode>) {
-  const annotation = data.annotation
+function InlineEditor({
+  annotation,
+  className = "",
+  placeholder = "Type…",
+}: {
+  annotation: GraphAnnotation
+  className?: string
+  placeholder?: string
+}) {
+  const ref = useRef<HTMLTextAreaElement>(null)
+  const setAnnotationText = useGraphStore((state) => state.setAnnotationText)
+  const setEditingAnnotation = useGraphStore((state) => state.setEditingAnnotation)
+  const removeAnnotation = useGraphStore((state) => state.removeAnnotation)
+
+  useEffect(() => {
+    const node = ref.current
+    if (!node) return
+    const focus = () => {
+      node.focus()
+      node.select()
+    }
+    focus()
+    const frame = requestAnimationFrame(focus)
+    const timer = window.setTimeout(focus, 0)
+    return () => {
+      cancelAnimationFrame(frame)
+      window.clearTimeout(timer)
+    }
+  }, [])
+
+  return (
+    <textarea
+      ref={ref}
+      autoFocus
+      value={annotation.text ?? ""}
+      placeholder={placeholder}
+      onChange={(event) => setAnnotationText(annotation.id, event.target.value)}
+      onPointerDown={(event) => event.stopPropagation()}
+      onPointerUp={(event) => event.stopPropagation()}
+      onMouseDown={(event) => event.stopPropagation()}
+      onMouseUp={(event) => event.stopPropagation()}
+      onClick={(event) => event.stopPropagation()}
+      onDoubleClick={(event) => event.stopPropagation()}
+      onBlur={() => {
+        if (annotation.kind === "text" && !(annotation.text ?? "").trim()) {
+          removeAnnotation(annotation.id)
+        }
+        setEditingAnnotation(null)
+      }}
+      onKeyDown={(event) => {
+        if (event.key === "Escape") {
+          event.preventDefault()
+          event.currentTarget.blur()
+        }
+        if (event.key === "Enter" && !event.shiftKey && annotation.kind === "text") {
+          event.preventDefault()
+          event.currentTarget.blur()
+        }
+      }}
+      rows={annotation.kind === "text" ? 1 : 2}
+      className={`nodrag nopan h-full w-full min-h-4 resize-none overflow-hidden border-0 bg-transparent p-0 text-ink outline-none placeholder:text-graphite ${className}`}
+      style={{
+        fontFamily: "inherit",
+        fontSize: annotation.fontSize ?? (annotation.kind === "text" ? 14 : 12),
+        lineHeight: 1.35,
+      }}
+    />
+  )
+}
+
+function Content({ annotation }: { annotation: GraphAnnotation }) {
+  const editing = useGraphStore(
+    (state) => state.editingAnnotationId === annotation.id,
+  )
   const color = annotationColor(annotation)
   const isShape = [
     "rectangle",
@@ -300,32 +411,40 @@ export function AnnotationNode({ data }: NodeProps<AnnotationFlowNode>) {
   if (annotation.kind === "section") {
     return (
       <div
-        className="annotation-section h-full w-full rounded-xl border border-dashed"
+        className="annotation-section h-full w-full rounded-lg border border-dashed"
         style={{ borderColor: color, background: "rgba(255,255,255,0.015)" }}
       >
-        <span className="absolute top-2.5 left-3 flex items-center gap-1.5 text-[11px] font-medium text-ink/90">
-          {annotation.text || "Section"}
-        </span>
+        <div className="absolute top-1.5 left-2 flex w-[calc(100%-16px)] items-center gap-1.5 text-[10px] font-medium text-ink/90">
+          {editing ? (
+            <InlineEditor annotation={annotation} placeholder="Section label" />
+          ) : (
+            <span className="truncate">{annotation.text || "Section"}</span>
+          )}
+        </div>
       </div>
     )
   }
 
   if (annotation.kind === "comment") {
     return (
-      <div className="flex h-full w-full flex-col rounded-xl border border-rule-strong bg-elevated p-3 shadow-lg">
-        <div className="mb-1.5 flex items-center gap-2">
+      <div className="flex h-full w-full flex-col rounded-lg border border-rule-strong bg-elevated p-2 shadow-lg">
+        <div className="mb-1 flex items-center gap-1.5">
           <span
-            className="flex h-5 w-5 items-center justify-center rounded-full text-[9px] font-medium text-white"
+            className="flex h-4 w-4 items-center justify-center rounded-full text-[8px] font-medium text-white"
             style={{ background: color }}
           >
             A
           </span>
-          <span className="text-[11px] font-medium text-ink">Comment</span>
-          <span className="ml-auto text-[10px] text-graphite">You</span>
+          <span className="text-[10px] font-medium text-ink">Comment</span>
+          <span className="ml-auto text-[9px] text-graphite">You</span>
         </div>
-        <p className="min-h-0 flex-1 overflow-hidden text-[12px] leading-5 whitespace-pre-wrap text-ink">
-          {annotation.text || "Add a comment"}
-        </p>
+        <div className="min-h-0 flex-1 overflow-hidden text-[11px] leading-4 whitespace-pre-wrap text-ink">
+          {editing ? (
+            <InlineEditor annotation={annotation} placeholder="Add a comment" />
+          ) : (
+            annotation.text || "Add a comment"
+          )}
+        </div>
       </div>
     )
   }
@@ -334,18 +453,27 @@ export function AnnotationNode({ data }: NodeProps<AnnotationFlowNode>) {
     return (
       <div
         className="flex h-full w-full items-center whitespace-pre-wrap text-ink"
-        style={{ fontSize: annotation.fontSize ?? 16, lineHeight: 1.3, fontWeight: 400 }}
+        style={{
+          fontSize: annotation.fontSize ?? 14,
+          lineHeight: 1.3,
+          fontWeight: 400,
+        }}
       >
-        {annotation.text || "Text"}
+        {editing ? (
+          <InlineEditor annotation={annotation} placeholder="Type something" />
+        ) : (
+          annotation.text || ""
+        )}
       </div>
     )
   }
 
   if (annotation.kind === "icon") {
-    const name = annotation.icon && LUCIDE_NAMES.has(annotation.icon) ? annotation.icon : "circle"
-    const size = Math.max(20, Math.min(annotation.size.width, annotation.size.height) - 8)
+    const name =
+      annotation.icon && LUCIDE_NAMES.has(annotation.icon) ? annotation.icon : "circle"
+    const size = Math.max(14, Math.min(annotation.size.width, annotation.size.height) - 4)
     return (
-      <div className="flex h-full w-full flex-col items-center justify-center gap-1 text-center">
+      <div className="flex h-full w-full flex-col items-center justify-center gap-0.5 text-center">
         <span style={{ color }}>
           <DynamicIcon
             name={name as IconName}
@@ -354,8 +482,12 @@ export function AnnotationNode({ data }: NodeProps<AnnotationFlowNode>) {
             aria-hidden="true"
           />
         </span>
-        {annotation.text ? (
-          <span className="max-w-full truncate text-[11px] leading-4 text-graphite">
+        {editing ? (
+          <div className="h-4 w-full px-1">
+            <InlineEditor annotation={annotation} placeholder="Caption" />
+          </div>
+        ) : annotation.text ? (
+          <span className="max-w-full truncate text-[10px] leading-3 text-graphite">
             {annotation.text}
           </span>
         ) : null}
@@ -365,26 +497,30 @@ export function AnnotationNode({ data }: NodeProps<AnnotationFlowNode>) {
 
   if (annotation.kind === "code") {
     return (
-      <div className="flex h-full w-full flex-col overflow-hidden rounded-xl border border-rule-strong bg-[#0f1114]">
-        <div className="flex h-7 shrink-0 items-center justify-between border-b border-rule px-3">
-          <span className="text-[10px] font-medium tracking-wide text-graphite uppercase">
+      <div className="flex h-full w-full flex-col overflow-hidden rounded-lg border border-rule-strong bg-[#0f1114]">
+        <div className="flex h-6 shrink-0 items-center justify-between border-b border-rule px-2.5">
+          <span className="text-[9px] font-medium tracking-wide text-graphite uppercase">
             Code
           </span>
-          <span className="text-[10px] text-graphite">{annotation.language ?? "text"}</span>
+          <span className="text-[9px] text-graphite">{annotation.language ?? "text"}</span>
         </div>
-        <pre
-          className="min-h-0 flex-1 overflow-hidden p-3 text-[11px] leading-5 whitespace-pre-wrap text-ink"
+        <div
+          className="min-h-0 flex-1 overflow-hidden p-2.5 text-[10.5px] leading-4 whitespace-pre-wrap text-ink"
           style={{ fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace" }}
         >
-          {annotation.text || "// code"}
-        </pre>
+          {editing ? (
+            <InlineEditor annotation={annotation} className="font-mono" placeholder="// code" />
+          ) : (
+            annotation.text || "// code"
+          )}
+        </div>
       </div>
     )
   }
 
   if (annotation.kind === "image") {
     return (
-      <div className="flex h-full w-full items-center justify-center overflow-hidden rounded-xl border border-rule-strong bg-elevated">
+      <div className="flex h-full w-full items-center justify-center overflow-hidden rounded-lg border border-rule-strong bg-elevated">
         {annotation.src ? (
           // eslint-disable-next-line @next/next/no-img-element
           <img
@@ -394,7 +530,7 @@ export function AnnotationNode({ data }: NodeProps<AnnotationFlowNode>) {
             draggable={false}
           />
         ) : (
-          <span className="text-[12px] text-graphite">Image</span>
+          <span className="text-[11px] text-graphite">Image</span>
         )}
       </div>
     )
@@ -405,23 +541,31 @@ export function AnnotationNode({ data }: NodeProps<AnnotationFlowNode>) {
   }
 
   if (annotation.kind === "table") {
+    if (editing) {
+      return (
+        <div className="h-full w-full rounded-lg border border-rule-strong bg-elevated p-2">
+          <InlineEditor annotation={annotation} placeholder="Table name" />
+        </div>
+      )
+    }
     return <TableAnnotation annotation={annotation} />
   }
 
   if (isShape) {
     return (
       <div className="relative h-full w-full">
-        <svg
-          className="absolute inset-0 h-full w-full overflow-visible"
-          aria-hidden="true"
-        >
+        <svg className="absolute inset-0 h-full w-full overflow-visible" aria-hidden="true">
           <ShapeSvg annotation={annotation} />
         </svg>
-        {annotation.text ? (
-          <div className="pointer-events-none absolute inset-0 flex items-center justify-center p-3 text-center text-[12px] leading-4 whitespace-pre-wrap text-ink">
-            {annotation.text}
-          </div>
-        ) : null}
+        <div className="pointer-events-none absolute inset-0 flex items-center justify-center p-2 text-center text-[11px] leading-4 whitespace-pre-wrap text-ink">
+          {editing ? (
+            <div className="pointer-events-auto h-full w-full">
+              <InlineEditor annotation={annotation} className="text-center" placeholder="Label" />
+            </div>
+          ) : (
+            annotation.text
+          )}
+        </div>
       </div>
     )
   }
@@ -430,5 +574,49 @@ export function AnnotationNode({ data }: NodeProps<AnnotationFlowNode>) {
     <div className="annotation-line h-full w-full">
       <LineSvg annotation={annotation} />
     </div>
+  )
+}
+
+export function AnnotationNode({ data, selected }: NodeProps<AnnotationFlowNode>) {
+  const annotation = data.annotation
+  const readOnly = Boolean(data.readOnly)
+  const editing = useGraphStore((state) => state.editingAnnotationId === annotation.id)
+  const setEditingAnnotation = useGraphStore((state) => state.setEditingAnnotation)
+  const beginHistory = useGraphStore((state) => state.beginHistory)
+  const canResize = RESIZE_KINDS.includes(annotation.kind)
+  const canConnect = CONNECT_KINDS.includes(annotation.kind)
+  const canEditText = TEXT_KINDS.includes(annotation.kind)
+
+  return (
+    <>
+      {!readOnly && canResize ? (
+        <NodeResizer
+          isVisible={Boolean(selected) && !editing}
+          minWidth={24}
+          minHeight={16}
+          color="#4b8df8"
+          onResizeStart={() => beginHistory()}
+        />
+      ) : null}
+      {!readOnly && canConnect ? (
+        <>
+          <Handle type="source" position={Position.Top} id="top" className="annotation-handle" />
+          <Handle type="source" position={Position.Right} id="right" className="annotation-handle" />
+          <Handle type="source" position={Position.Bottom} id="bottom" className="annotation-handle" />
+          <Handle type="source" position={Position.Left} id="left" className="annotation-handle" />
+        </>
+      ) : null}
+      <div
+        className="annotation-content h-full w-full"
+        onDoubleClick={(event) => {
+          if (readOnly || !canEditText) return
+          event.stopPropagation()
+          beginHistory()
+          setEditingAnnotation(annotation.id)
+        }}
+      >
+        <Content annotation={annotation} />
+      </div>
+    </>
   )
 }

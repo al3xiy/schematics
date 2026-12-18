@@ -43,6 +43,7 @@ interface GraphState {
   dirty: boolean
   selection: GraphSelection
   highlight: Highlight | null
+  editingAnnotationId: string | null
   past: Graph[]
   future: Graph[]
 
@@ -77,7 +78,21 @@ interface GraphState {
     id: string,
     patch: { protocol?: EdgeProtocol; async?: boolean; label?: string },
   ) => void
-  connect: (source: string, target: string) => { ok: boolean; message?: string }
+  connect: (
+    source: string,
+    target: string,
+    options?: {
+      sourceHandle?: string
+      targetHandle?: string
+      arrowEnd?: boolean
+      freeform?: boolean
+      color?: ElementColor
+    },
+  ) => { ok: boolean; message?: string }
+  reconnectEdge: (
+    id: string,
+    connection: { source: string; target: string; sourceHandle?: string | null; targetHandle?: string | null },
+  ) => void
   addAnnotation: (
     kind: AnnotationKind,
     position: { x: number; y: number },
@@ -88,6 +103,9 @@ interface GraphState {
     patch: Partial<Omit<GraphAnnotation, "id" | "kind">>,
   ) => void
   setAnnotationPosition: (id: string, position: { x: number; y: number }) => void
+  setAnnotationSize: (id: string, size: { width: number; height: number }) => void
+  setAnnotationText: (id: string, text: string) => void
+  setEditingAnnotation: (id: string | null) => void
   duplicateAnnotation: (id: string) => void
   removeAnnotation: (id: string) => void
   duplicateNode: (id: string) => void
@@ -137,6 +155,7 @@ export const useGraphStore = create<GraphState>()((set, get) => ({
   dirty: false,
   selection: null,
   highlight: null,
+  editingAnnotationId: null,
   past: [],
   future: [],
 
@@ -148,6 +167,7 @@ export const useGraphStore = create<GraphState>()((set, get) => ({
       dirty: false,
       selection: null,
       highlight: null,
+      editingAnnotationId: null,
       past: [],
       future: [],
     }),
@@ -325,35 +345,71 @@ export const useGraphStore = create<GraphState>()((set, get) => ({
       }),
     ),
 
-  connect: (source, target) => {
+  connect: (source, target, options = {}) => {
     const state = get()
     if (source === target) {
       return { ok: false, message: "A component can't connect to itself." }
     }
-    const sourceNode = state.graph.nodes.find((node) => node.id === source)
-    const targetNode = state.graph.nodes.find((node) => node.id === target)
-    if (!sourceNode || !targetNode) {
-      return { ok: false, message: "That connection points at a missing component." }
+    const sourceExists =
+      state.graph.nodes.some((node) => node.id === source) ||
+      (state.graph.annotations ?? []).some((annotation) => annotation.id === source)
+    const targetExists =
+      state.graph.nodes.some((node) => node.id === target) ||
+      (state.graph.annotations ?? []).some((annotation) => annotation.id === target)
+    if (!sourceExists || !targetExists) {
+      return { ok: false, message: "That connection points at a missing element." }
     }
     const duplicate = state.graph.edges.some(
       (edge) =>
         edge.source === source &&
         edge.target === target &&
-        edge.protocol === "https",
+        edge.sourceHandle === options.sourceHandle &&
+        edge.targetHandle === options.targetHandle,
     )
     if (duplicate) {
       return { ok: false, message: "That connection already exists." }
     }
-    const edge = createEdge(source, target)
+    const isAnnotation = (id: string) =>
+      (state.graph.annotations ?? []).some((annotation) => annotation.id === id)
+    const freeform = options.freeform ?? (isAnnotation(source) || isAnnotation(target))
+    const edge = createEdge(source, target, {
+      sourceHandle: options.sourceHandle,
+      targetHandle: options.targetHandle,
+      freeform: freeform || undefined,
+      arrowEnd: freeform ? options.arrowEnd ?? true : undefined,
+      color: options.color,
+    })
     set((current) =>
       withHistory(current, {
         ...current.graph,
         edges: [...current.graph.edges, edge],
       }),
     )
-    set({ selection: { type: "edge", id: edge.id }, highlight: null })
+    set({
+      selection: { type: "edge", id: edge.id },
+      highlight: null,
+      editingAnnotationId: null,
+    })
     return { ok: true }
   },
+
+  reconnectEdge: (id, connection) =>
+    set((state) =>
+      withHistory(state, {
+        ...state.graph,
+        edges: state.graph.edges.map((edge) =>
+          edge.id === id
+            ? {
+                ...edge,
+                source: connection.source,
+                target: connection.target,
+                sourceHandle: connection.sourceHandle ?? undefined,
+                targetHandle: connection.targetHandle ?? undefined,
+              }
+            : edge,
+        ),
+      }),
+    ),
 
   addAnnotation: (kind, position, overrides = {}) => {
     const annotation = createAnnotation(kind, position, overrides)
@@ -393,6 +449,40 @@ export const useGraphStore = create<GraphState>()((set, get) => ({
       dirty: true,
     })),
 
+  setAnnotationSize: (id, size) =>
+    set((state) => ({
+      graph: {
+        ...state.graph,
+        annotations: (state.graph.annotations ?? []).map((annotation) =>
+          annotation.id === id
+            ? {
+                ...annotation,
+                size: {
+                  width: Math.max(16, Math.round(size.width)),
+                  height: Math.max(16, Math.round(size.height)),
+                },
+              }
+            : annotation,
+        ),
+      },
+      dirty: true,
+    })),
+
+  setAnnotationText: (id, text) =>
+    set((state) => ({
+      graph: {
+        ...state.graph,
+        annotations: (state.graph.annotations ?? []).map((annotation) =>
+          annotation.id === id
+            ? { ...annotation, text: text.slice(0, 20_000) }
+            : annotation,
+        ),
+      },
+      dirty: true,
+    })),
+
+  setEditingAnnotation: (editingAnnotationId) => set({ editingAnnotationId }),
+
   duplicateAnnotation: (id) => {
     const state = get()
     const original = (state.graph.annotations ?? []).find(
@@ -430,6 +520,9 @@ export const useGraphStore = create<GraphState>()((set, get) => ({
         ...state.graph,
         annotations: (state.graph.annotations ?? []).filter(
           (annotation) => annotation.id !== id,
+        ),
+        edges: state.graph.edges.filter(
+          (edge) => edge.source !== id && edge.target !== id,
         ),
       }),
     ),
@@ -503,7 +596,7 @@ export const useGraphStore = create<GraphState>()((set, get) => ({
     } else {
       get().removeNode(selection.id)
     }
-    set({ selection: null, highlight: null })
+    set({ selection: null, highlight: null, editingAnnotationId: null })
   },
 
   applyLayout: () =>
@@ -530,6 +623,7 @@ export const useGraphStore = create<GraphState>()((set, get) => ({
         dirty: true,
         selection: null,
         highlight: null,
+        editingAnnotationId: null,
       }
     }),
 
@@ -544,6 +638,7 @@ export const useGraphStore = create<GraphState>()((set, get) => ({
         dirty: true,
         selection: null,
         highlight: null,
+        editingAnnotationId: null,
       }
     }),
 }))

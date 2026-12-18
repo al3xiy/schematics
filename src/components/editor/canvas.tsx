@@ -2,6 +2,7 @@
 
 import {
   ConnectionLineType,
+  ConnectionMode,
   Panel,
   ReactFlow,
   ReactFlowProvider,
@@ -262,6 +263,8 @@ function CanvasInner({
   onCopyLink,
 }: CanvasProps) {
   const wrapperRef = useRef<HTMLDivElement>(null)
+  const suppressPaneClickRef = useRef(false)
+  const suppressPaneClickTimer = useRef<number | null>(null)
   const graph = useGraphStore((state) => state.graph)
   const selection = useGraphStore((state) => state.selection)
   const highlight = useGraphStore((state) => state.highlight)
@@ -508,6 +511,16 @@ function CanvasInner({
   }, [fitView])
 
   const handleNodesChange = useCallback((changes: NodeChangeset<FlowNode>) => {
+    for (const change of changes.getByType("dimensions")) {
+      if (change.resizing === undefined || !change.dimensions) continue
+      const state = useGraphStore.getState()
+      const annotation = (state.graph.annotations ?? []).find(
+        (candidate) => candidate.id === change.id,
+      )
+      if (annotation) {
+        state.setAnnotationSize(annotation.id, change.dimensions)
+      }
+    }
     for (const change of changes.getByType("position")) {
       if (!change.position) continue
       const state = useGraphStore.getState()
@@ -651,18 +664,34 @@ function CanvasInner({
     } = {}
     if (toolKind === "icon") overrides.icon = pendingIcon
     if (toolKind === "device") overrides.device = pendingDevice
+    if (toolKind === "text") overrides.text = ""
     const size = ANNOTATION_DEFAULT_SIZE[toolKind as AnnotationKind]
     const state = useGraphStore.getState()
-    state.addAnnotation(toolKind as AnnotationKind, {
-      x: point.x - size.width / 2,
-      y: point.y - size.height / 2,
-    }, overrides)
+    const id = state.addAnnotation(
+      toolKind as AnnotationKind,
+      {
+        x: point.x - size.width / 2,
+        y: point.y - size.height / 2,
+      },
+      overrides,
+    )
+    if (toolKind === "text") {
+      state.setEditingAnnotation(id)
+      suppressPaneClickRef.current = true
+      if (suppressPaneClickTimer.current) {
+        window.clearTimeout(suppressPaneClickTimer.current)
+      }
+      suppressPaneClickTimer.current = window.setTimeout(() => {
+        suppressPaneClickRef.current = false
+      }, 350)
+    }
   }
 
   const handlePointerDownCapture = (event: React.PointerEvent<HTMLDivElement>) => {
     if (readOnly || tool === "select") return
     const target = event.target as HTMLElement
     if (target.closest("[data-editor-ui]")) return
+    if (target.closest(".react-flow__handle")) return
     if (event.button !== 0) return
     event.stopPropagation()
     event.preventDefault()
@@ -684,6 +713,14 @@ function CanvasInner({
     })
     wrapperRef.current?.setPointerCapture(event.pointerId)
   }
+
+  useEffect(() => {
+    return () => {
+      if (suppressPaneClickTimer.current) {
+        window.clearTimeout(suppressPaneClickTimer.current)
+      }
+    }
+  }, [])
 
   const handlePointerMove = (event: React.PointerEvent<HTMLDivElement>) => {
     if (!draft) return
@@ -809,7 +846,7 @@ function CanvasInner({
       ref={wrapperRef}
       className={`relative h-full w-full ${layoutAnimating ? "layout-animating" : ""} ${
         tool !== "select" && !readOnly ? "cursor-crosshair" : ""
-      }`}
+      } ${tool === "line" || tool === "arrow" ? "tool-connector" : ""}`}
       onDrop={handleDrop}
       onDragOver={(event) => {
         event.preventDefault()
@@ -833,34 +870,59 @@ function CanvasInner({
         onNodeDragStop={(_event, node) => handleNodeDragStop(node)}
         onNodeClick={(_event, node) => {
           const isGroup = graph.groups.some((group) => group.id === node.id)
-          const isAnnotation = (graph.annotations ?? []).some(
-            (annotation) => annotation.id === node.id,
+          const annotation = (graph.annotations ?? []).find(
+            (candidate) => candidate.id === node.id,
           )
           useGraphStore.getState().setSelection({
-            type: isGroup ? "group" : isAnnotation ? "annotation" : "node",
+            type: isGroup ? "group" : annotation ? "annotation" : "node",
             id: node.id,
           })
+          if (annotation?.kind === "text") {
+            useGraphStore.getState().beginHistory()
+            useGraphStore.getState().setEditingAnnotation(annotation.id)
+          }
         }}
         onEdgeClick={(_event, edge) => {
           useGraphStore.getState().setSelection({ type: "edge", id: edge.id })
         }}
         onPaneClick={() => {
+          if (suppressPaneClickRef.current) {
+            suppressPaneClickRef.current = false
+            return
+          }
           if (tool !== "select") return
           useGraphStore.getState().setSelection(null)
           useGraphStore.getState().clearHighlight()
+          useGraphStore.getState().setEditingAnnotation(null)
         }}
         onConnect={(connection) => {
-          if (tool !== "select") return
           if (!connection.source || !connection.target) return
-          const result = useGraphStore
-            .getState()
-            .connect(connection.source, connection.target)
+          if (tool !== "select" && tool !== "line" && tool !== "arrow") return
+          const result = useGraphStore.getState().connect(connection.source, connection.target, {
+            sourceHandle: connection.sourceHandle ?? undefined,
+            targetHandle: connection.targetHandle ?? undefined,
+            arrowEnd: tool !== "line",
+          })
           if (!result.ok && result.message) {
             toast.error(result.message)
           }
+          if (tool === "line" || tool === "arrow") {
+            setTool("select")
+          }
         }}
-        connectionLineType={ConnectionLineType.SmoothStep}
-        connectionLineStyle={{ stroke: "#8b93a1", strokeWidth: 1.4 }}
+        onReconnect={(oldEdge, connection) => {
+          if (!connection.source || !connection.target) return
+          useGraphStore.getState().reconnectEdge(oldEdge.id, {
+            source: connection.source,
+            target: connection.target,
+            sourceHandle: connection.sourceHandle ?? undefined,
+            targetHandle: connection.targetHandle ?? undefined,
+          })
+        }}
+        connectionMode={ConnectionMode.Loose}
+        edgesReconnectable
+        connectionLineType={ConnectionLineType.Straight}
+        connectionLineStyle={{ stroke: "#4b8df8", strokeWidth: 1.5 }}
         snapToGrid
         snapGrid={[16, 16]}
         fitView
@@ -868,11 +930,14 @@ function CanvasInner({
         minZoom={0.2}
         maxZoom={2}
         nodesDraggable={!readOnly && tool === "select"}
-        nodesConnectable={!readOnly && tool === "select"}
-        elementsSelectable={tool === "select"}
+        nodesConnectable={
+          !readOnly && (tool === "select" || tool === "line" || tool === "arrow")
+        }
+        elementsSelectable={tool === "select" || tool === "line" || tool === "arrow"}
         deleteKeyCode={null}
         panOnDrag={tool === "select"}
         zoomOnScroll={tool === "select"}
+        zoomOnDoubleClick={false}
         proOptions={{ hideAttribution: true }}
         defaultEdgeOptions={{ type: "smoothstep" }}
         className="eraser-canvas"
