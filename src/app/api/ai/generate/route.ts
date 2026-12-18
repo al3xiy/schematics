@@ -1,7 +1,7 @@
 import { z } from "zod"
 
 import { generateArchitecture } from "@/lib/ai/generate"
-import { quotaMessage, consumeAiQuota } from "@/lib/ai/quota"
+import { consumeAiQuota } from "@/lib/ai/quota"
 import { getSessionUser } from "@/lib/auth/server"
 import { ScaleTier } from "@/lib/graph/schema"
 
@@ -9,7 +9,7 @@ export const runtime = "nodejs"
 export const maxDuration = 60
 
 const bodySchema = z.object({
-  prompt: z.string().trim().min(3, "Describe the system you want.").max(1500),
+  prompt: z.string().trim().min(3, "Describe the system you want."),
   tier: ScaleTier,
 })
 
@@ -38,9 +38,6 @@ export async function POST(request: Request) {
   }
 
   const quota = await consumeAiQuota(user.id)
-  if (!quota.allowed) {
-    return Response.json({ error: quotaMessage(quota.limit) }, { status: 429 })
-  }
 
   try {
     const result = await generateArchitecture(parsed.data.prompt, parsed.data.tier)
@@ -48,7 +45,8 @@ export async function POST(request: Request) {
       graph: result.graph,
       title: result.title,
       summary: result.summary,
-      quota: { used: quota.count, limit: quota.limit },
+      assumptions: result.assumptions,
+      quota: { used: quota.count },
     })
   } catch (error) {
     const isTimeout =

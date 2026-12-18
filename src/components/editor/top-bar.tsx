@@ -1,29 +1,31 @@
 "use client"
 
 import Link from "next/link"
-import { useLayoutEffect, useRef } from "react"
-import { Download, MessageSquare, PanelRightClose } from "lucide-react"
+import { useEffect, useRef, useState } from "react"
+import {
+  ChevronDown,
+  Download,
+  MessageSquare,
+  PanelRightClose,
+  Pencil,
+  Trash2,
+} from "lucide-react"
 
 import { Icon } from "@/components/icon"
-import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import { Input } from "@/components/ui/input"
 import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu"
+import { Input } from "@/components/ui/input"
 import {
   Tooltip,
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip"
-import {
-  SCALE_TIER_LABELS,
-  type ScaleTier,
-} from "@/lib/graph/schema"
 import { useGraphStore } from "@/stores/graph-store"
 import { SharePopover } from "./share-popover"
 
@@ -43,6 +45,7 @@ interface TopBarProps {
   onSave: () => void
   onTogglePublic: (next: boolean) => Promise<boolean>
   onExport: () => void
+  onDeleteFile?: () => void
 }
 
 const VIEW_MODES: { value: ViewMode; label: string }[] = [
@@ -65,29 +68,25 @@ export function TopBar({
   onSave,
   onTogglePublic,
   onExport,
+  onDeleteFile,
 }: TopBarProps) {
   const title = useGraphStore((state) => state.title)
   const setTitle = useGraphStore((state) => state.setTitle)
-  const tier = useGraphStore((state) => state.scaleTier)
-  const setTier = useGraphStore((state) => state.setTier)
+  const [renaming, setRenaming] = useState(false)
   const titleRef = useRef<HTMLInputElement>(null)
-  const lastTitleWidth = useRef(0)
 
-  useLayoutEffect(() => {
-    if (!titleRef.current) return
-    const width = Math.min(340, Math.max(120, title.length * 8 + 24))
-    if (width !== lastTitleWidth.current) {
-      titleRef.current.style.width = `${width}px`
-      lastTitleWidth.current = width
-    }
-  }, [title])
+  useEffect(() => {
+    if (!renaming) return
+    titleRef.current?.focus()
+    titleRef.current?.select()
+  }, [renaming])
 
   return (
     <header className="relative flex h-14 shrink-0 items-center justify-between gap-3 border-b border-rule bg-panel px-3">
       <div className="flex min-w-0 flex-1 items-center gap-2.5">
         <Link
-          href="/"
-          aria-label="Schematics home"
+          href="/dashboard"
+          aria-label="Schematics dashboard"
           className="flex shrink-0 items-center gap-2"
         >
           <span className="grid h-6 w-6 grid-cols-2 gap-0.5 overflow-hidden rounded-[5px] p-0.5">
@@ -101,45 +100,56 @@ export function TopBar({
           </span>
         </Link>
         <span className="h-5 w-px bg-rule" aria-hidden="true" />
-        {viewer || compact ? (
+        {viewer ? (
           <h1 className="min-w-0 truncate text-[14px] leading-5 font-medium text-ink">
             {title}
           </h1>
-        ) : (
+        ) : renaming ? (
           <Input
             ref={titleRef}
             value={title}
             onChange={(event) => setTitle(event.target.value)}
-            aria-label="Design title"
-            className="h-8 max-w-[340px] border-transparent bg-transparent px-2 text-[14px] font-medium shadow-none focus-visible:border-rule-strong"
+            onBlur={() => setRenaming(false)}
+            onKeyDown={(event) => {
+              if (event.key === "Enter" || event.key === "Escape") {
+                setRenaming(false)
+              }
+            }}
+            aria-label="File name"
+            className="h-8 max-w-[340px] border-rule-strong bg-transparent px-2 text-[14px] font-medium shadow-none"
             maxLength={120}
           />
-        )}
-        {viewer || compact ? (
-          <Badge variant="outline" className="hidden md:inline-flex">
-            {SCALE_TIER_LABELS[tier]}
-          </Badge>
         ) : (
-          <Select value={tier} onValueChange={(value) => setTier(value as ScaleTier)}>
-            <SelectTrigger
-              size="sm"
-              aria-label="Scale tier"
-              className="hidden h-7 w-28 border-rule bg-transparent text-[11px] lg:flex"
-            >
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {Object.entries(SCALE_TIER_LABELS).map(([value, label]) => (
-                <SelectItem key={value} value={value}>
-                  {label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <button
+                type="button"
+                aria-label="File menu"
+                className="flex min-w-0 max-w-[360px] items-center gap-1.5 rounded-md px-2 py-1.5 text-[14px] leading-5 font-medium text-ink transition-colors hover:bg-elevated"
+              >
+                <span className="truncate">{title}</span>
+                <Icon icon={ChevronDown} size={13} className="shrink-0 text-graphite" />
+              </button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="start" className="w-52">
+              <DropdownMenuItem onSelect={() => setRenaming(true)}>
+                <Icon icon={Pencil} size={14} />
+                Rename file
+              </DropdownMenuItem>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem
+                variant="destructive"
+                onSelect={() => onDeleteFile?.()}
+              >
+                <Icon icon={Trash2} size={14} />
+                Delete file
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
         )}
       </div>
 
-      {!viewer && !compact ? (
+      {!compact ? (
         <div
           className="absolute left-1/2 flex -translate-x-1/2 items-center rounded-lg border border-rule-strong bg-elevated p-0.5"
           role="tablist"

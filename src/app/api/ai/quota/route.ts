@@ -6,8 +6,8 @@ export const runtime = "nodejs"
 export async function GET() {
   const user = await getSessionUser()
   if (!user) {
-    return Response.json({ used: 0, limit: 0, authenticated: false })
+    return Response.json({ used: 0, authenticated: false })
   }
-  const quota = await readAiQuota(user.id)
-  return Response.json({ ...quota, authenticated: true })
+  const usage = await readAiQuota(user.id)
+  return Response.json({ used: usage.count, authenticated: true })
 }

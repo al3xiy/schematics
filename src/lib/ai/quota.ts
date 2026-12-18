@@ -3,52 +3,28 @@ import { and, eq, sql } from "drizzle-orm"
 import { db } from "@/db"
 import { aiUsage } from "@/db/schema"
 
-export interface QuotaResult {
-  allowed: boolean
+export interface UsageResult {
   count: number
-  limit: number
-}
-
-export function aiDailyLimit() {
-  const parsed = Number.parseInt(process.env.AI_DAILY_LIMIT ?? "30", 10)
-  return Number.isFinite(parsed) && parsed > 0 ? parsed : 30
 }
 
 export function todayUtc() {
   return new Date().toISOString().slice(0, 10)
 }
 
-export function quotaMessage(limit: number) {
-  return `You've used today's ${limit} AI requests. The limit resets at midnight UTC.`
-}
-
-export async function readAiQuota(
-  userId: string,
-): Promise<{ count: number; limit: number }> {
-  const limit = aiDailyLimit()
+/** Reads today's AI request count for the settings and chat usage indicators. */
+export async function readAiQuota(userId: string): Promise<UsageResult> {
   const day = todayUtc()
   const [existing] = await db
     .select({ count: aiUsage.count })
     .from(aiUsage)
     .where(and(eq(aiUsage.userId, userId), eq(aiUsage.day, day)))
     .limit(1)
-  return { count: existing?.count ?? 0, limit }
+  return { count: existing?.count ?? 0 }
 }
 
-export async function consumeAiQuota(userId: string): Promise<QuotaResult> {
-  const limit = aiDailyLimit()
+/** Records an AI request. There is intentionally no app-side limit. */
+export async function consumeAiQuota(userId: string): Promise<UsageResult> {
   const day = todayUtc()
-
-  const [existing] = await db
-    .select({ count: aiUsage.count })
-    .from(aiUsage)
-    .where(and(eq(aiUsage.userId, userId), eq(aiUsage.day, day)))
-    .limit(1)
-
-  if ((existing?.count ?? 0) >= limit) {
-    return { allowed: false, count: existing?.count ?? limit, limit }
-  }
-
   const [updated] = await db
     .insert(aiUsage)
     .values({ userId, day, count: 1 })
@@ -58,5 +34,14 @@ export async function consumeAiQuota(userId: string): Promise<QuotaResult> {
     })
     .returning({ count: aiUsage.count })
 
-  return { allowed: true, count: updated?.count ?? 1, limit }
+  return { count: updated?.count ?? 1 }
+}
+
+export async function readAiUsageHistory(userId: string, take = 30) {
+  return db
+    .select({ day: aiUsage.day, count: aiUsage.count })
+    .from(aiUsage)
+    .where(eq(aiUsage.userId, userId))
+    .orderBy(sql`${aiUsage.day} desc`)
+    .limit(take)
 }

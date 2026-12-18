@@ -126,11 +126,72 @@ export const GraphEdge = z.object({
 })
 export type GraphEdge = z.infer<typeof GraphEdge>
 
+export const ANNOTATION_KINDS = [
+  "rectangle",
+  "ellipse",
+  "diamond",
+  "cylinder",
+  "hexagon",
+  "document",
+  "parallelogram",
+  "line",
+  "arrow",
+  "freehand",
+  "text",
+  "icon",
+  "section",
+  "comment",
+  "code",
+  "image",
+  "device",
+  "table",
+] as const
+export const AnnotationKind = z.enum(ANNOTATION_KINDS)
+export type AnnotationKind = z.infer<typeof AnnotationKind>
+
+export const AnnotationPoint = z.object({
+  x: z.number(),
+  y: z.number(),
+})
+export type AnnotationPoint = z.infer<typeof AnnotationPoint>
+
+export const AnnotationDevice = z.enum(["browser", "phone", "tablet"])
+export type AnnotationDevice = z.infer<typeof AnnotationDevice>
+
+export const GraphAnnotation = z.object({
+  id: z.string(),
+  kind: AnnotationKind,
+  position: z.object({ x: z.number(), y: z.number() }),
+  size: z.object({ width: z.number(), height: z.number() }),
+  /** Relative points for line, arrow and freehand annotations. */
+  points: z.array(AnnotationPoint).optional(),
+  text: z.string().max(20_000).optional(),
+  color: ElementColor.optional(),
+  icon: z.string().max(80).optional(),
+  src: z.string().max(5_000_000).optional(),
+  language: z.string().max(40).optional(),
+  device: AnnotationDevice.optional(),
+  fontSize: z.number().min(8).max(120).optional(),
+  strokeStyle: z.enum(["solid", "dashed", "dotted"]).optional(),
+  columns: z
+    .array(
+      z.object({
+        name: z.string().max(60),
+        type: z.string().max(40),
+        key: z.string().max(20).optional(),
+      }),
+    )
+    .optional(),
+})
+export type GraphAnnotation = z.infer<typeof GraphAnnotation>
+
 export const Graph = z.object({
   schemaVersion: z.literal(SCHEMA_VERSION),
   nodes: z.array(GraphNode),
   groups: z.array(GraphGroup).default([]),
   edges: z.array(GraphEdge),
+  /** Free-form drawing layer: shapes, arrows, text, icons, sections, comments. */
+  annotations: z.array(GraphAnnotation).optional(),
   /** Free-form markdown document shown in Document / Both views. */
   document: z.string().max(50_000).optional(),
 })
@@ -210,6 +271,7 @@ export const LlmGeneratedGraph = z
   .object({
     title: z.string().min(1).max(120),
     summary: z.string().min(1).max(600),
+    assumptions: z.array(z.string().min(1).max(240)).max(12),
     nodes: z.array(LlmGeneratedNode),
     groups: z.array(LlmGeneratedGroup),
     edges: z.array(LlmGeneratedEdge),

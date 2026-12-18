@@ -26,16 +26,19 @@ export interface SessionUser {
   name: string
   email: string
   image?: string | null
+  role?: string | null
 }
 
 export async function getSessionUser(): Promise<SessionUser | null> {
   const { data } = await auth.getSession()
   if (!data?.user) return null
+  const role = (data.user as { role?: string | null }).role ?? null
   return {
     id: data.user.id,
     name: data.user.name,
     email: data.user.email,
     image: data.user.image,
+    role,
   }
 }
 

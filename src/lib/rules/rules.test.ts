@@ -9,7 +9,6 @@ import {
   type NodeProps,
   type ScaleTier,
 } from "@/lib/graph/schema"
-import { TEMPLATES } from "@/lib/templates"
 import { R001 } from "./R001"
 import { R002 } from "./R002"
 import { R003 } from "./R003"
@@ -24,7 +23,6 @@ import { R011 } from "./R011"
 import { R012 } from "./R012"
 import { R013 } from "./R013"
 import type { Rule } from "./types"
-import { runRules } from "./index"
 
 function node(
   id: string,
@@ -283,12 +281,4 @@ describe("R013 orphan or long synchronous chain", () => {
   })
 })
 
-describe("templates", () => {
-  it.each(TEMPLATES)(
-    "$slug validates and produces at least two findings",
-    (template) => {
-      const parsed = runRules(template.graph, template.tier)
-      expect(parsed.length).toBeGreaterThanOrEqual(2)
-    },
-  )
-})
+

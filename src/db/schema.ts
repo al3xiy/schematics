@@ -74,5 +74,42 @@ export const aiAnalyses = pgTable(
   (t) => [index("ai_analyses_design_hash_idx").on(t.designId, t.graphHash)],
 )
 
+export interface StylePalette {
+  background: string
+  surface: string
+  ink: string
+  accent: string
+  node: string
+  edge: string
+}
+
+export interface StyleTypography {
+  fontFamily: string
+  fontWeight: number
+}
+
+export interface StyleDefaults {
+  nodeRadius: number
+  strokeWidth: number
+  styleMode: "plain" | "shadow" | "outline"
+}
+
+export const customStyles = pgTable(
+  "custom_styles",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    ownerId: uuid("owner_id").notNull(),
+    name: text("name").notNull(),
+    palette: jsonb("palette").$type<StylePalette>().notNull(),
+    typography: jsonb("typography").$type<StyleTypography>().notNull(),
+    defaults: jsonb("defaults").$type<StyleDefaults>().notNull(),
+    sourceName: text("source_name"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("custom_styles_owner_updated_idx").on(t.ownerId, t.updatedAt)],
+)
+
 export type DesignRow = typeof designs.$inferSelect
 export type DesignVersionRow = typeof designVersions.$inferSelect
+export type CustomStyleRow = typeof customStyles.$inferSelect

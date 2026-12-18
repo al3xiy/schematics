@@ -14,7 +14,7 @@ const MAX_VERSIONS = 30
 const graphSchema = Graph
 
 const createDesignSchema = z.object({
-  title: z.string().trim().min(1).max(120).default("Untitled design"),
+  title: z.string().trim().min(1).max(120).default("Untitled File"),
   description: z.string().trim().max(500).optional(),
   scaleTier: ScaleTier.default("prototype"),
   graph: graphSchema,

@@ -309,6 +309,10 @@
   outline-offset: 2px;
 }
 
+.editor-shell-root {
+  font-family: var(--editor-font, var(--font-jost)), sans-serif;
+}
+
 .arch-node {
   width: 176px;
   height: 64px;
@@ -318,11 +322,11 @@
   padding: 0 14px;
   background: #1c1f24;
   background: color-mix(in srgb, var(--node-color) 6%, #1b1e23);
-  border: 1.5px solid var(--node-color);
-  border-radius: 10px;
+  border: var(--node-stroke, 1.5px) solid var(--node-color);
+  border-radius: var(--node-radius, 10px);
   color: var(--ink);
   position: relative;
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.28);
+  box-shadow: var(--node-shadow, 0 1px 2px rgba(0, 0, 0, 0.28));
   transition: border-color 120ms ease, box-shadow 120ms ease;
 }
 
@@ -494,7 +498,7 @@
 }
 
 .react-flow__edge-path {
-  stroke: #8b93a1;
+  stroke: var(--edge-color, #8b93a1);
   stroke-opacity: 0.85;
   stroke-width: 1.4;
 }
@@ -558,6 +562,30 @@
 .react-flow__selection {
   background: rgba(75, 141, 248, 0.08);
   border: 1px solid var(--draft);
+}
+
+/* Freeform drawing annotations */
+.annotation-flow-node {
+  background: transparent;
+  border: 0;
+  padding: 0;
+}
+
+.annotation-flow-node .react-flow__node {
+  background: transparent;
+}
+
+.annotation-flow-node.selected .annotation-section,
+.annotation-flow-node.selected .annotation-line,
+.annotation-flow-node.selected > div {
+  outline: 1px solid var(--draft);
+  outline-offset: 3px;
+  border-radius: 4px;
+}
+
+.annotation-section {
+  position: relative;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.02);
 }
 
 /* Landing hero edge draw-in */

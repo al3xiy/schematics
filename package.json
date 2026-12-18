@@ -11,7 +11,8 @@
     "format": "prettier --write \"**/*.{ts,tsx}\"",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "seed:superuser": "node scripts/seed-superuser.mjs"
   },
   "dependencies": {
     "@ai-sdk/openai": "^4.0.134",

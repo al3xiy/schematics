@@ -1,16 +1,28 @@
 # Schematics
 
-An Eraser-style AI architecture canvas. Describe the product you want in AI chat and Schematics draws the entire architecture — nested containers, services, data stores, external APIs, edges and labels — then you can shape it on the canvas, document it, review it and export it.
+An Eraser-style AI architecture canvas. Describe the product you want in AI chat and Schematics draws the entire architecture — nested containers, services, data stores, external APIs, edges and labels — then you can shape it on the canvas with Eraser-like drawing tools, generate flowcharts, cloud architectures, ERDs and sequence diagrams from the insert menu, document it, review it, share it and export it.
 
 ## What it does
 
-- **AI chat → architecture:** The right-hand AI chat panel takes a plain-English product description and returns a complete typed architecture graph. Follow-up prompts edit the existing diagram and are undoable.
-- **Eraser-like canvas:** Dark infinite canvas with nested containers (for example an `Agent Loop` inside a `Next.js App` container), colour-coded node cards, cylinder databases, icons, labelled solid and dashed async edges.
+- **AI chat → architecture:** The right-hand AI chat panel takes a plain-English product description and returns a complete typed architecture graph. Follow-up prompts edit the existing diagram and are undoable. Generation is grounded in the prompt: it uses only the stack, services and flow you mention, never adds unmentioned components, and reports any assumptions explicitly.
+- **Eraser-like canvas:** Plain dark infinite canvas with nested containers, colour-coded node cards, cylinder databases, icons, labelled solid and dashed async edges.
+- **Freeform drawing tools:** Select, rectangle, ellipse, arrow, line, free draw, text, icon (free Lucide icon picker, 250+ icons), figure/section, comment, shapes (diamond, cylinder, hexagon, document, parallelogram), device frames, code blocks and image insert.
+- **Insert menu (`+` or `/`):**
+  - **AI Chat** — open the chat sidebar.
+  - **Diagram as Code** — Flow Chart, Cloud Architecture, BPMN, Entity Relationship, Sequence and Freeform; each choice spins up a real example onto the canvas (plus an optional code editor).
+  - **Diagram Catalog** — Data Model, Flow Diagram, Architecture Diagram and Sequence Diagram examples (banking application data model, eCommerce, help desk, video streaming, calendar, energy tracking, social network, library, hospital, restaurant, cloud web architecture, serverless API, event-driven orders, bug triage flow, order fulfilment, onboarding, moderation, login/payment/API sequences), each generating its diagram.
+  - **Shape, Icon, Device Frame, Figure, Code Block, Image**.
 - **Document / Both / Canvas:** Switch the top bar between the diagram canvas, a markdown architecture document, or both side by side.
-- **Canvas editing:** Left floating toolbar, component palette (drag or click), `Cmd/Ctrl+K` component search, containers, auto-layout, undo/redo, properties, review findings and trade-offs.
-- **Deterministic review:** 13 rules find single points of failure, missing caches, exposed datastores and other issues, with an optional streamed LLM explanation.
-- **Templates:** classic web app, RAG chatbot, agent with tools, vLLM on Kubernetes and a daily research agent matching the reference architecture.
-- **Persistence:** Save, autosave, revision snapshots, duplicate/delete from the dashboard, public read-only share links and PDF export. Guests keep a local draft.
+- **Canvas editing:** Floating toolbar, component palette (drag or click), `Cmd/Ctrl+K` component search, containers, auto-layout, undo/redo, properties, review findings and trade-offs.
+- **Review:** 13 deterministic rules find single points of failure, missing caches, exposed datastores and other issues, with optional streamed LLM explanation.
+- **Dashboard:** Eraser-style sidebar (Files, Custom Styles, Settings), All / Recents / Private Files tabs, search, quick action cards, recent file table with duplicate/delete/public link actions, and a New File button.
+- **Custom Styles:** `/custom-styles` lets you drop example diagrams (or paste a link, or start blank) to create a style; styles are editable (palette, typography, node radius, stroke, style mode), stored in Postgres, and can be applied in the editor.
+- **Settings & usage:** `/settings` shows your account/role, configured model, reference free-tier provider limits, and recorded AI usage. There is **no app-side AI request limit**.
+- **Persistence & sharing:** Save, autosave, revision snapshots, public read-only artifact links and PDF export. **Copy link** saves/publishes as needed and returns the `/d/[id]` artifact viewer URL, never the build/editor URL. Set `NEXT_PUBLIC_APP_URL` to your deployed Vercel origin for production share links.
+- **New File & file menu:** `/design/new` always opens an empty "Untitled File" in Document, Canvas and Both views (no restored draft, no RAG template, no number-of-users selector). Clicking the file name in the top bar opens Rename file / Delete file; delete removes the whole design (or resets an unsaved file). The Schematics logo goes to `/dashboard`.
+- **Superuser seed:** `pnpm seed:superuser` creates/updates a `superuser` with a scrypt-hashed Better Auth-compatible password.
+
+The old starter-template feature (`/templates` and `src/lib/templates`) has been removed and replaced by the Diagram Catalog and Diagram as Code presets.
 
 ## Stack
 
@@ -20,8 +32,9 @@ An Eraser-style AI architecture canvas. Describe the product you want in AI chat
 - Drizzle ORM on Neon Postgres
 - Managed Better Auth from Neon
 - Vercel AI SDK through an OpenAI-compatible endpoint (configured for Groq)
+- Free Lucide icons (`lucide-react`, dynamic icon set)
 - `@react-pdf/renderer` for exports
-- Vitest for rules, templates and layout tests
+- Vitest for rules, layout, diagram-as-code and preset tests
 
 ## Setup
 
@@ -40,16 +53,23 @@ Fill in:
 | `LLM_BASE_URL` | OpenAI-compatible base URL, e.g. Groq or LiteLLM |
 | `LLM_API_KEY` | model provider key |
 | `LLM_MODEL` | model id, e.g. `openai/gpt-oss-120b` |
-| `AI_DAILY_LIMIT` | per-user daily AI requests (default 30) |
-| `NEXT_PUBLIC_APP_URL` | public origin for share links |
+| `NEXT_PUBLIC_APP_URL` | public origin for artifact/share links (set to your Vercel URL in production) |
 
-Create the app tables:
+Create/update app tables (includes `designs`, `design_versions`, `ai_usage`, `ai_analyses` and `custom_styles`):
 
 ```bash
 pnpm drizzle-kit push
 ```
 
 The managed auth tables live in the `neon_auth` schema and are not managed by Drizzle. `src/db/auth-schema.ts` is generated with `drizzle-kit pull` for typing and must not be edited by hand.
+
+Seed a superuser:
+
+```bash
+SUPERUSER_EMAIL=you@example.com SUPERUSER_PASSWORD='choose-a-strong-password' pnpm seed:superuser
+```
+
+The account `alexnjoroge102@gmail.com` has been seeded as a `superuser` in the current database with a hashed password.
 
 Start:
 
@@ -60,23 +80,26 @@ pnpm dev
 ## Scripts
 
 ```bash
-pnpm test       # rules, templates and nested layout tests
-pnpm typecheck  # TypeScript, strict
-pnpm lint       # ESLint
-pnpm build      # production build
-pnpm start      # production server
+pnpm test            # rules, layout, diagram-as-code and preset tests
+pnpm typecheck       # TypeScript, strict
+pnpm lint            # ESLint
+pnpm build           # production build
+pnpm start           # production server
+pnpm seed:superuser  # create/update a superuser (SUPERUSER_EMAIL, SUPERUSER_PASSWORD)
 ```
 
 ## Routes
 
-`/` landing · `/templates` · `/design/new` · `/design/[id]` · `/d/[id]` · `/dashboard` · `/sign-in` · `/sign-up`
+`/` landing · `/design/new` (optionally `?preset=<id>`) · `/design/[id]` · `/d/[id]` (artifact viewer) · `/dashboard` · `/settings` · `/custom-styles` · `/custom-styles/[id]` · `/sign-in` · `/sign-up`
 
-AI endpoints: `POST /api/ai/chat` (create or edit an architecture), `POST /api/ai/generate` (structured generation), `POST /api/ai/explain` (streamed review/trade-offs), `GET /api/ai/quota` (today's AI usage).
+AI endpoints: `POST /api/ai/chat` (create or edit an architecture), `POST /api/ai/generate` (structured generation), `POST /api/ai/explain` (streamed review/trade-offs), `GET /api/ai/quota` (today's recorded AI usage count — not a limit).
 
 ## Notes
 
-- The AI chat sidebar shows daily AI credits from `AI_DAILY_LIMIT`. Signing in is required for AI, saving and sharing; guests can still draw, review, and keep a local draft under `schematics:draft`.
-- Architecture generations use the dark canvas, nested containers, colours and edge labels from the Blueprint. Node kinds, group types, colours and the optional markdown `document` field are additive in the stored graph JSON (`schemaVersion: 1`).
-- `daily-research-agent` is the Eraser reference template: Next.js app container with an inner Agent Loop, cron trigger, Serper/Tavily, Groq, Resend, inbox and Neon Postgres via Drizzle.
+- AI requests are recorded in `ai_usage` for the settings page but are **not limited or rejected** by the app. `/settings` lists reference free-tier limits for the configured Groq models and your usage history.
+- AI generation retries retryable structured-output failures and returns `assumptions` separately so unclear points are visible instead of silently invented components.
+- Shared artifact links (`/d/[id]`) render the saved graph, freeform annotations and document read-only; `Document | Both | Canvas` works in the viewer. Use `NEXT_PUBLIC_APP_URL` once deployed so copied links use your Vercel domain.
+- Drawings (shapes, lines, arrows, freehand, text, icons, sections, comments, code, images, device frames, entity tables) are stored in `graph.annotations`, additive within `schemaVersion: 1`; markdown documents live in `graph.document`.
+- Custom styles are stored in `custom_styles` per user; active styles are remembered in `localStorage` and applied to the editor's canvas/chrome variables.
 - Autosave runs 2 seconds after a change and snapshots every 20th autosave. The PDF is a print-friendly light export with cover, diagram, component/connection tables and review.
-- Product and implementation decisions are recorded in `DECISIONS.md`; `Blueprint.md` is the source of truth for the current Eraser-style direction.
+- Product and implementation decisions are recorded in `DECISIONS.md`; `Blueprint.md` is the source of truth.

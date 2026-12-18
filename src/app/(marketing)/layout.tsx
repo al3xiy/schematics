@@ -16,8 +16,7 @@ export default function MarketingLayout({ children }: { children: React.ReactNod
             Schematics
           </Link>
           <p className="caption max-w-[52ch]">
-            A drafting sheet for software architecture. Drawn by you, checked by rules,
-            explained when you want a second opinion.
+            An AI architecture canvas. Describe it, draw it, check it, and share it.
           </p>
         </div>
       </footer>

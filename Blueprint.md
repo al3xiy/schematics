@@ -17,13 +17,13 @@ Schematics is an AI-first system design canvas modelled on Eraser's core workflo
 5. **Review.** Deterministic rules find problems (single points of failure, missing cache, no auth boundary, no observability) and an LLM explains the findings and trade-offs.
 6. **Explain.** Per selected component trade-offs at the chosen scale tier, streamed.
 7. **Export and share.** A print-friendly PDF export and a public read-only link.
-8. **Templates.** Five starter architectures including a daily research agent matching the Eraser reference diagram.
+8. **Diagram Catalog and presets.** Eraser-style Diagram as Code presets (Flow Chart, Cloud Architecture, BPMN, Entity Relationship, Sequence, Freeform) and Diagram Catalog examples (data models, flows, architectures, sequences) that generate real diagrams on the canvas. The old starter-template feature is removed.
 
 Goals: an Eraser-like personal architecture tool other developers can use and give feedback on, plus a foundation that grows into a larger product. **Not** a paid product. No billing, no plans.
 
 ### Core principle
 
-**The canvas is a typed graph, not freehand drawing.** Every node has a `kind`, optional `color` and structured `props`; every group is a typed container that can nest via `parentId`; every edge has a protocol and a sync/async flag. Every feature (AI chat, review, PDF, later capacity estimation and simulation) operates on this graph JSON. The diagram is a view of the graph.
+**The canvas is a typed graph plus a freeform drawing layer.** Every architecture node has a `kind`, optional `color` and structured `props`; every group is a typed container that can nest via `parentId`; every edge has a protocol and a sync/async flag. Freehand shapes, connectors, text, icons, sections, comments, code, images and device frames live in `Graph.annotations`. Every feature (AI chat, review, PDF, later capacity estimation and simulation) operates on this graph JSON. The diagram is a view of the graph.
 
 ### Reference research: how Eraser works
 
@@ -31,15 +31,17 @@ Research current Eraser docs (`docs.eraser.io`) before changing the canvas or AI
 
 - **Canvas editor with a full-screen dark canvas**, a `Document | Both | Canvas` segmented control in the top bar, a floating left toolbar, and a right-hand AI chat panel.
 - **AI chat** takes a natural-language prompt (often 3–4 sentences listing structural components, groupings and data/request flow), generates the diagram on the canvas, and accepts follow-up edits. AI-generated architecture diagrams are freeform diagrams by default.
-- **Freeform diagrams** are stored as JSON elements: shapes with text/icon/color at x/y, icons, groups with titles, nested membership via `containerId`, dividers and relationships/connectors with labels, arrowheads, line styles (solid/dashed/dotted) and routing (elbow/straight/arc). The app models its own typed subset of this with nodes, nested groups, colours and edges.
-- **Insert menu / command palette** (`/` or `Cmd/Ctrl+K`), palette drag-and-drop, property panel, context menu, comments/share, copy link, export (PNG/SVG/PDF), and a dashboard of saved files.
-- **Credit usage** is surfaced above the AI prompt composer, with a daily limit. In Schematics this is represented by the existing per-user daily AI quota; there is no paid plan or Upgrade flow.
+- **Freeform diagrams** are stored as JSON elements: shapes with text/icon/color at x/y, icons, groups with titles, nested membership via `containerId`, dividers and relationships/connectors with labels, arrowheads, line styles (solid/dashed/dotted) and routing (elbow/straight/arc). The app models its architecture nodes/groups/edges as a typed graph plus a freeform `annotations` layer (shapes, lines, arrows, freehand, text, icons, sections, comments, code, images, device frames).
+- **Insert menu** (`/` or the `+` button) includes AI Chat, Diagram as Code (submenu of Flow Chart, Cloud Architecture, BPMN, Entity Relationship, Sequence, Freeform), Diagram Catalog (Data Model, Flow Diagram, Architecture Diagram and Sequence Diagram examples), Shape, Icon, Device Frame, Figure, Code Block and Image; `Cmd/Ctrl+K` searches architecture components; palette drag-and-drop, property panel, context menu, comments annotations, copy link, export PDF.
+- **Dashboard and custom styles.** The dashboard mirrors Eraser: left sidebar with Files, Custom Styles and Settings (no Models or AI Presets), All/Recents/Private Files tabs, search, quick action cards, file table and New File. Custom Styles lets users drop example diagrams, paste a link or start blank to generate an editable style, then apply it in the editor.
+- **Drawing tools** mirror the Eraser toolbar: select (V), rectangle (R), ellipse (O), arrow (A), line (L), free draw (D), text (T), icon (I), figure/section (F), comment (C), plus shape variants and device frames.
+- **AI usage** is recorded per user and shown in `/settings` alongside the configured model and reference free-tier provider limits. **Schematics enforces no app-side AI request limit**; prompts and graphs are not artificially capped. There is no paid plan or Upgrade flow.
 
 ### Eraser parity target and deliberate gaps
 
-Implemented in the core workflow: dark canvas, floating toolbar, `Document | Both | Canvas`, nested containers, coloured typed node cards, cylinder databases, labelled/async edges, persistent AI chat with examples, credit usage, prompt composer, iterative AI edits, document mode, templates, share link and PDF export.
+Implemented in the core workflow: dark canvas, floating toolbar with drawing tools, `Document | Both | Canvas`, nested containers, coloured typed node cards, cylinder databases, labelled/async edges, persistent AI chat with examples, usage display, prompt composer, iterative AI edits, freeform shapes/arrows/lines/free draw/text/icons/sections/comments/entity tables, insert menu with Diagram as Code presets, Diagram Catalog, free Lucide icon picker, document mode, Eraser-style dashboard with Custom Styles, share link to the artifact viewer and PDF export.
 
-Deliberately out of scope for this version: real-time collaboration, comments, billing and paid credits, file/image upload or image-to-diagram, Git sync, MCP/API server, live cloud data sources, drone/maps, and diagram types beyond architecture graphs (sequence, ERD, BPMN, wireframes).
+Deliberately out of scope for this version: real-time collaboration, billing and paid plans, Git sync, MCP/API server, live cloud data sources, drone/maps, image-to-diagram AI, and diagram types beyond architecture graphs (sequence, ERD, BPMN, wireframes).
 
 ---
 
@@ -108,7 +110,7 @@ Design direction: **Eraser-like dark AI architecture canvas.** Dark surfaces, cr
 
 Subject: software architecture drawings built by AI and refined by hand. Audience: developers designing, learning or reviewing system design. Primary job: describe a product and get a legible architecture diagram, then edit, document and review it.
 
-Concept: **the dark drafting canvas beside an AI collaborator.** The canvas is a quiet near-black workspace with a subtle dot grid. The one memorable element is the architecture itself: coloured node cards grouped inside labelled containers, connected with labelled arrows, with an AI chat panel docked to the right.
+Concept: **the dark drafting canvas beside an AI collaborator.** The canvas is a quiet near-black workspace with a plain background (no grid lines or dots). The one memorable element is the architecture itself: coloured node cards grouped inside labelled containers, connected with labelled arrows, plus freeform drawing annotations, with an AI chat panel docked to the right.
 
 ### 3.2 Colour tokens
 
@@ -160,8 +162,8 @@ Rules:
 ### 3.4 Grid and layout
 
 - **Base unit 8px.** Spacing and sizes in multiples of 8/16. Canvas node size 176 × 64 (multiples of 8); snap-to-grid 16.
-- **Page grid:** 12 columns, 24px gutters, max content width 1200px, 40px outer margin on desktop. Landing page keeps faint 1px vertical hairline rules.
-- **Canvas background:** dark `--canvas` with a subtle dot grid (24px gap, 1px dots in `#2C3037`). No sheet frame or title block overlaid on the editor canvas.
+- **Page grid:** max content width 1200px, 40px outer margin on desktop, 12-column alignment on the landing page. **No visible vertical column rules or grid lines** on the landing page or canvas.
+- **Canvas background:** plain dark `--canvas` with no grid lines or dots. No sheet frame or title block overlaid on the editor canvas.
 - **Editor layout wireframe:**
 
 ```
@@ -172,7 +174,7 @@ Rules:
 | [↑] |        [Frontend]                 [Agent Loop]      ]     | [user prompt bubble]       |
 | [⚙] |        [API Route] ---- [Search]---->[Serper API]  ]     | ● "Title" Created          |
 | [▢] |                        [Scrape]     [Tavily API]    ]     |                            |
-| [▦] |                        [Analyse]--->[Groq]          ]     | credits bar                |
+| [▦] |                        [Analyse]--->[Groq]          ]     | usage + Settings link      |
 | [↶] |                        [Create Draft]               ]     | [composer textarea  ↑]     |
 | [↷] |                        [Email Template]->[Resend]   ]     |                            |
 |     |        [Postgres cylinder]                           ]     |                            |
@@ -183,7 +185,8 @@ Rules:
 
 - Editor body: resizable horizontal split between main view (canvas / document / both) and right panel. Right panel default 400px, min 320, max 480. When chat is hidden the main view takes the full width. Left toolbar is a floating vertical pill overlay (not a layout column). Palette opens as a floating popover next to the toolbar.
 - **Both mode:** canvas and document split side by side (on narrower screens they stack).
-- **No card grids** on marketing/dashboard; lists use ruled rows. Panels use full-height columns separated by 1px rules.
+- **No card grids** on marketing/table rows; dashboard quick-action cards are the Eraser exception and the file list uses ruled rows. Panels use full-height columns separated by 1px rules.
+- **Dashboard / Custom Styles layout:** fixed 232px left sidebar (logo + first name, Files, Custom Styles, Settings, account email/role, bottom blue New File button), main area with top tabs/search/actions, quick cards, and file table. Custom Styles uses the same sidebar and a centered upload card per section 11.
 
 ### 3.5 Icons
 
@@ -218,7 +221,8 @@ Allowed node set (verify each name exists in installed `lucide-react`):
 | Node: email | `Send` |
 | Node: inbox | `Inbox` |
 | Group container | `Layers` (generic), `Boxes` for boundaries |
-| Chrome | `Plus`, `Minus`, `Search`, `Undo2`, `Redo2`, `LayoutGrid` (auto-layout), `Frame` (container), `Boxes` (components), `MessageSquare` (AI chat), `PanelRightClose`, `Copy`, `Download`, `Link`, `Trash2`, `ChevronRight`, `X`, `Check`, `Info`, `TriangleAlert`, `CircleAlert`, `ArrowUp` (send), `Layers` |
+| Chrome | `Plus`, `Minus`, `Search`, `Undo2`, `Redo2`, `LayoutGrid` (auto-layout), `Frame` (container/figure), `SquareDashed` (section), `Boxes` (components), `MessageSquare` (AI chat), `MessageCircle` (comment), `MousePointer2` (select), `Square` (rectangle), `Circle` (ellipse), `ArrowUpRight` (arrow), `Pencil` (free draw), `Type` (text), `Smile` (icon), `PanelRightClose`, `Copy`, `Download`, `Link`, `Trash2`, `ChevronRight`, `X`, `Check`, `Info`, `TriangleAlert`, `CircleAlert`, `ArrowUp` (send), `Layers`, `Shapes`, `FileCode`, `Image`, `Monitor`, `Smartphone`, `Tablet`, `Code` |
+| Free icon picker | Any icon from the free Lucide dynamic set (`lucide-react/dynamic`, 250+ icons, ISC licence). User-chosen icons may include any Lucide name; the old "AI decoration" ban applies to fixed product chrome, not to user-selected freeform icons. |
 
 ### 3.6 Core components
 
@@ -230,11 +234,15 @@ Allowed node set (verify each name exists in installed `lucide-react`):
 
 **Groups / containers.** 1px coloured border (`--group-color`, default `#3A3F49`), 14px radius, translucent dark fill (`rgba(255,255,255,0.025)`), label in top-left inside the container with a 13px `Layers` icon and 12px / 500 `--ink` label. **Groups can nest** via `parentId`: a child container renders inside its parent at a relative position, e.g. an "Agent Loop" container inside a "Next.js App (Frontend + Backend)" container.
 
-**Left floating toolbar.** Vertical rounded dark pill (panel background, 1px `--rule-strong` border, subtle shadow) with icon-only buttons/tooltips: AI chat, Add component, Components (palette toggle), Add container, Auto-layout, Undo, Redo. Hidden in read-only/compact mode. Bottom-left small zoom/fit control; bottom-center "Copy link" pill; top-left toolbar is positioned over the canvas.
+**Left floating toolbar.** Vertical rounded dark pill (panel background, 1px `--rule-strong` border, subtle shadow) with icon-only buttons/tooltips matching Eraser: Insert menu (`+`), AI chat, Select (V), Rectangle (R), Ellipse (O), Arrow (A), Line (L), Free draw (D), Text (T), Icon (I), Figure/section (F), Comment (C), then architecture tools: Components palette toggle, Add container, Auto-layout, Undo, Redo. Active tool button uses the secondary/selected style. A small hint pill shows the active drawing tool and "Esc to cancel". Hidden in read-only/compact mode. Bottom-left small zoom/fit control; bottom-center "Copy link" pill; the toolbar is positioned over the canvas top-left.
 
-**AI Chat panel (primary right tab).** Docked panel with title/subtitle header. Message list: user messages in rounded bordered elevated cards, assistant status rows with `Layers` icon and confirmation `“Title” Created` / `“Title” Updated` plus optional summary; empty state has "Describe the product you want." and example prompts. Credits bar and label (daily quota) sit above the composer. Composer is a rounded elevated textarea with blue focus border, placeholder `Ask for a diagram, a document, or a change to this file.\nPress / to add files.`, character count metadata and circular blue send button (`ArrowUp`). Enter sends, Shift+Enter newlines.
+**Insert menu (`+` or `/`).** Floating dark panel beside the toolbar, 360px wide, with close button and "Insert item" search. Categories: AI Chat (opens chat), Diagram as Code (opens submenu: Flow Chart, Cloud Architecture, BPMN, Entity Relationship, Sequence, Freeform; choosing one applies a real preset diagram; secondary "Open code editor" link opens the DSL dialog), Diagram Catalog (Eraser-style category cards Data Model/Flow Diagram/Architecture Diagram/Sequence Diagram examples with item list; choosing an item applies a generated that diagram), Shape (shape picker: rectangle, ellipse, diamond, cylinder, hexagon, document, parallelogram), Icon (free Lucide icon search dialog), Device Frame (browser, phone, tablet); bottom tiles Figure, Code Block, Image. Selecting a drawing tool activates it and closes the menu.
 
-**Top bar.** 56px, `--panel` background, bottom 1px `--rule`. Left: coloured 2×2 logo mark + "Schematics", design title input, scale tier select. Center: segmented `Document | Both | Canvas` control. Right: Save (primary blue), Share popover, Export PDF icon, AI chat toggle. Viewer shows title, tier badge, "Open the board", "Export PDF".
+**Drawing annotations.** Custom React Flow node type rendering `GraphAnnotation` elements: shapes (SVG with subtle colour tint and stroke), lines/arrows/freehand (polyline SVG; arrowhead polygon), text, free-form icon (Lucide `DynamicIcon`), section/figure (dashed rounded frame with label), comment (author bubble card), code block, image, and device frames. Selected annotations get a blue `--draft` outline offset 3px. Draw by dragging on the canvas (shapes, lines, arrows, freehand, sections, devices) or clicking (text, icon, comment); annotations are draggable and editable in Properties.
+
+**AI Chat panel (primary right tab).** Docked panel with title/subtitle header. Message list: user messages in rounded bordered elevated cards, assistant status rows with `Layers` icon and confirmation `“Title” Created` / `“Title” Updated` plus optional summary and assumptions; empty state has "Describe the product you want." and example prompts. A usage line (`N AI requests today · no app limit`) with a "Models & usage" link to `/settings` sits above the composer — there is no credit cap or progress limit. Composer is a rounded elevated textarea with blue focus border, placeholder `Ask for a diagram, a document, or a change to this file.\nPress / to add files.`, "Architecture" metadata and circular blue send button (`ArrowUp`). Enter sends, Shift+Enter newlines.
+
+**Top bar.** 56px, `--panel` background, bottom 1px `--rule`. Left: coloured 2×2 logo mark + "Schematics" (links to `/dashboard`), then the file name as a dropdown trigger with a chevron. Clicking the name opens a file menu: **Rename file** (inline input) and **Delete file** (confirmation; deletes the whole design or resets an unsaved file to empty). No scale-tier/"number of users" selector is shown. Center: segmented `Document | Both | Canvas` control. Right: Save (primary blue), Share popover, Export PDF icon, AI chat toggle. Viewer shows title, "Open the board", "Export PDF". New File opens an empty "Untitled File" with no restored draft/template content in any of Document, Canvas or Both views.
 
 **Document pane.** Panel with a "Document" header and "Markdown" hint; large title; editable markdown textarea with live preview below it; styled dark with generous padding. Read-only in viewer/compact modes.
 
@@ -258,7 +266,7 @@ Allowed node set (verify each name exists in installed `lucide-react`):
 - Sentence case, plain verbs, active voice. A button names exactly what it does: "Save", "Export PDF", "Copy link", "Start with AI". The matching toast uses the same word: "Saved", "Exported", "Link copied", "Architecture created".
 - Name things by what users understand: "AI Chat", "Components", "Container", "Review", "Trade-offs".
 - Errors say what happened and how to fix it, with no apology: "Couldn't update the architecture. Try again in a moment."
-- Empty states are invitations: empty canvas says "Start from a sentence." with "Describe the product in AI chat on the right, or press + to place a component."; empty chat says "Describe the product you want."; dashboard with no designs says "No diagrams yet." with a "New diagram" button.
+- Empty states are invitations: empty canvas says "Start from a sentence." with "Describe the product in AI chat on the right, or press + to insert shapes, icons, figures and more."; empty chat says "Describe the product you want."; dashboard with no files says "No files yet" with a "New File" button.
 - Never write "Powered by AI", "magic", "supercharge", "unlock" or similar.
 
 ### 3.9 Quality floor
@@ -274,7 +282,10 @@ First direction: light white "drafting sheet" with Jost, teal accent, visible 16
 - The permanent left palette column was replaced with a floating vertical toolbar and toggleable components popover, matching the reference layout.
 - The canvas title block was removed because the reference has no title-block overlay; title, scale, revision and saved date still live in the PDF title block and the top bar.
 - `Document | Both | Canvas` was added so the same file can carry an editable architecture document alongside the diagram.
-- AI generation moved from a modal dialog to a persistent chat panel with examples, created/updated confirmations and a daily credit bar.
+- AI generation moved from a modal dialog to a persistent chat panel with examples, created/updated confirmations and a usage indicator (no app-side request limit; usage and free-tier provider limits live in Settings).
+- The background grid and landing-page column rules were removed after review because they looked noisy; the canvas is a plain dark surface.
+- Freeform drawing tools and the Eraser-style insert menu were added after reviewing the Eraser toolbar and insert-menu screenshots; free Lucide icons provide the icon library.
+- AI prompts were revised after a test showed invented components (vector DB, monitoring, OAuth) appearing in a user-specific stack; strict grounding and explicit assumptions replaced tier-driven additions.
 
 ---
 
@@ -283,26 +294,29 @@ First direction: light white "drafting sheet" with Jost, teal accent, visible 16
 ### In scope
 
 1. **Auth:** Managed Better Auth from Neon. Email and password; GitHub too if enabled in the Neon console. Guests can use the canvas, document and review locally; saving, sharing and AI require sign-in.
-2. **AI Chat → full architecture:** right-hand chat creates a complete architecture from a prompt; follow-up prompts edit it iteratively; every result is validated, laid out and applied as an undoable change. Daily quota displayed as credits.
-3. **Canvas editor:** dark canvas with dot grid; drag components from a floating palette or insert menu; connect nodes; edit properties; nest and move containers; auto-layout; undo/redo; zoom; pan; context menu; `Cmd/Ctrl+K` add-component search; copy link.
-4. **Typed node catalog:** 22 node kinds (section 7), with role colours and icons.
-5. **Nested containers:** generic `container` group type plus network/security groups, nested via `parentId`.
-6. **Scale tier:** `prototype`, `10k`, `1m`, `100m`. Affects rule severity and AI output; no capacity math yet.
-7. **Document / Both / Canvas views:** markdown document stored with the graph, editable in Document mode and split in Both.
-8. **Rules engine:** 13 deterministic rules (section 10) plus an LLM explanation of the findings.
-9. **AI trade-off explanation:** per selected node, streamed.
-10. **Templates:** 5 starter architectures including `daily-research-agent` (section 11).
-11. **Save / load / versions:** designs persisted in Postgres with snapshots; autosave; duplicate/delete from dashboard.
-12. **Public share link:** read-only viewer at `/d/[id]`.
-13. **PDF export:** server-generated PDF (section 12), light printable theme with title block.
-14. **Guest draft:** unsaved guest work persisted to `localStorage` under `schematics:draft`.
+2. **AI Chat → full architecture:** right-hand chat creates a complete architecture from a prompt; follow-up prompts edit it iteratively; every result is validated, laid out and applied as an undoable change. Prompts strictly follow the user's stack and report assumptions instead of inventing components.
+3. **Canvas editor:** plain dark canvas; drag components from a floating palette or insert menu; connect nodes; edit properties; nest and move containers; auto-layout; undo/redo; zoom; pan; context menu; `Cmd/Ctrl+K` add-component search; copy link to the artifact viewer.
+4. **Eraser-like drawing tools:** freeform shapes, lines, arrows, free draw, text, free Lucide icons, figures/sections, comments, code blocks, images, device frames and entity tables, with keyboard shortcuts and properties editing.
+5. **Insert menu, Diagram as Code and Diagram Catalog:** AI Chat; Diagram as Code submenu (Flow Chart, Cloud Architecture, BPMN, Entity Relationship, Sequence, Freeform) each producing real preset content; Diagram Catalog categories and examples each generating a diagram; Shape, Icon, Device Frame, Figure, Code Block, Image; DSL code editor available.
+6. **Settings & usage:** `/settings` shows account/role, configured model, reference free-tier model limits and recorded AI usage. No app-side AI request limit.
+7. **Eraser-style dashboard and Custom Styles:** sidebar Files/Custom Styles/Settings, tabs, search, quick cards, file table; `/custom-styles` dropzone generator, palette extraction, style editor and apply-in-editor.
+8. **Typed node catalog:** 22 node kinds (section 7), with role colours and icons.
+9. **Nested containers:** generic `container` group type plus network/security groups, nested via `parentId`.
+10. **Scale tier:** `prototype`, `10k`, `1m`, `100m`. Affects rule severity and optional prop guidance; never adds unmentioned AI components; no capacity math yet.
+11. **Document / Both / Canvas views:** markdown document stored with the graph, editable in Document mode and split in Both.
+12. **Rules engine:** 13 deterministic rules (section 10) plus an LLM explanation of the findings.
+13. **AI trade-off explanation:** per selected node, streamed.
+14. **Save / load / versions:** designs persisted in Postgres with snapshots; autosave; duplicate/delete from dashboard; custom styles persisted in `custom_styles`.
+15. **Public share link:** read-only artifact viewer at `/d/[id]` that renders whatever was designed (nodes, containers, edges, annotations, document); Copy link saves/publishes and copies the artifact URL using `NEXT_PUBLIC_APP_URL` when deployed.
+16. **PDF export:** server-generated PDF (section 12), light printable theme with title block.
+17. **New file:** `/design/new` always opens empty "Untitled File" with no stale draft/template content; stale drafts are removed. File-name menu deletes the whole design.
+18. **Superuser seed:** script to create/update a `superuser` with a scrypt-hashed Better Auth-compatible password.
 
 ### Out of scope (do not build)
 
-- Billing, paid plans, Upgrade flows, teams (the credit indicator is the daily AI quota only)
-- Real-time collaboration, comments, presence, multiplayer cursors
-- File/image upload, image-to-diagram, pasting files
-- Freehand sketching, arbitrary shapes/dividers/standalone text boxes outside the typed graph
+- Billing, paid plans, Upgrade flows, teams (usage is recorded but never limited by the app)
+- Real-time collaboration, multiplayer presence, multiplayer cursors
+- AI image-to-diagram or pasting files to generate diagrams (local image insert is supported as a canvas annotation)
 - Non-architecture diagram types (sequence, ERD, BPMN, wireframes, Gantt)
 - Git sync, MCP server, public REST API, live cloud data sources
 - Capacity estimation, QPS and cost math (planned 0.0.2)
@@ -390,11 +404,35 @@ export const GraphEdge = z.object({
   label: z.string().max(60).optional(),
 });
 
+export const ANNOTATION_KINDS = [
+  "rectangle", "ellipse", "diamond", "cylinder", "hexagon", "document",
+  "parallelogram", "line", "arrow", "freehand", "text", "icon",
+  "section", "comment", "code", "image", "device", "table",
+] as const;
+
+export const GraphAnnotation = z.object({
+  id: z.string(),
+  kind: z.enum(ANNOTATION_KINDS),
+  position: z.object({ x: z.number(), y: z.number() }),
+  size: z.object({ width: z.number(), height: z.number() }),
+  points: z.array(z.object({ x: z.number(), y: z.number() })).optional(), // relative line/freehand points
+  text: z.string().max(20_000).optional(),
+  color: ElementColor.optional(),
+  icon: z.string().max(80).optional(), // free Lucide icon name
+  src: z.string().max(5_000_000).optional(), // image URL/data URL
+  language: z.string().max(40).optional(),
+  device: z.enum(["browser", "phone", "tablet"]).optional(),
+  fontSize: z.number().min(8).max(120).optional(),
+  strokeStyle: z.enum(["solid", "dashed", "dotted"]).optional(),
+  columns: z.array(z.object({ name: z.string(), type: z.string(), key: z.string().optional() })).optional(), // entity table
+});
+
 export const Graph = z.object({
   schemaVersion: z.literal(SCHEMA_VERSION),
   nodes: z.array(GraphNode),
   groups: z.array(GraphGroup).default([]),
   edges: z.array(GraphEdge),
+  annotations: z.array(GraphAnnotation).optional(), // freeform drawing layer
   document: z.string().max(50_000).optional(), // markdown doc for Document/Both views
 });
 ```
@@ -409,12 +447,23 @@ export const Graph = z.object({
 
 For LLM output, use a strict wire schema without coordinates/sizes (`LlmGeneratedGraph`):
 
-- `title` (max 120), `summary` (max 600)
+- `title` (max 120), `summary` (max 600), `assumptions` (array of short strings; empty when the prompt is fully specified)
 - `nodes`: `id`, `kind`, `label`, `parentId` (empty string for none), `color` (`blue|green|yellow|orange|purple|red|white|auto`), `props` with every field required
 - `groups`: `id`, `type`, `label`, `parentId` (empty string for none), `color`
 - `edges`: `id`, `source`, `target`, `protocol`, `async`, `label` (empty string for none)
 
-After the LLM returns, `normaliseLlmGraph` removes placeholders and maps `auto` to no colour; `postProcessGeneratedGraph` validates ids, drops dangling/self/duplicate edges, strips invalid/cyclic group parents, caps nodes at 60 and groups at 24, runs dagre auto-layout to assign positions/group sizes and shifts bounds to non-negative grid coordinates. **Never ask the LLM for coordinates.**
+After the LLM returns, `normaliseLlmGraph` removes placeholders and maps `auto` to no colour; `postProcessGeneratedGraph` validates ids, drops dangling/self/duplicate edges, strips invalid/cyclic group parents, runs dagre auto-layout to assign positions/group sizes and shifts bounds to non-negative grid coordinates. There is **no artificial node/group cap**. **Never ask the LLM for coordinates.**
+
+### Prompt grounding contract
+
+The AI must follow the user's stack exactly:
+
+- Extract only actors, triggers, services, data stores, external APIs, frameworks, libraries and infrastructure the user named or that the described flow directly requires.
+- Never add monitoring, vector databases, caches, queues, CDN, gateways, OAuth/SSO, replicas, backups, rate limiting or other "best practice" pieces unless the user mentioned them.
+- Map named stack items consistently: Next.js/fullstack → app container with Frontend/Backend nodes; Neon/Postgres + Drizzle → database technology; Better Auth → auth-service inside the app container; Groq/hosted model APIs → llm-provider (not inference-server); Tavily/Exa/Serper → search-api; OpenStreetMap/scraping targets → external-service/backend; Zod/validation → backend props.notes; Vercel/deployment → group/technology label.
+- When the user describes an agent/execution loop with named stages (searching, scraping, analysing, compiling, drafting), put the loop in a container with a node per named stage connected in order.
+- Scale tier never adds or removes components; it only tunes props on named components when the prompt describes scale. Ambiguities go in `assumptions`, not silently into the diagram.
+- Edit mode keeps existing ids, names and structure and changes only what was asked; annotations and document are preserved on the client.
 
 ---
 
@@ -518,13 +567,15 @@ Each entry also has a one-sentence `description` shown in the palette `Tooltip`.
 
 | Route | Access | Purpose |
 |---|---|---|
-| `/` | public | Landing with live `daily-research-agent` drawing and template rows |
+| `/` | public | Landing with live `cloud-web-architecture` drawing (no template rows) |
 | `/sign-in`, `/sign-up` | public | Custom forms built with the Neon auth SDK methods, styled per section 3 |
-| `/templates` | public | The 5 templates; opening one loads it in the editor |
-| `/design/new` | public | Editor with an empty graph, or a template via `?template=slug` |
+| `/design/new` | public | Editor with an empty graph, or a Diagram Catalog/Code preset via `?preset=<id>` |
 | `/design/[id]` | owner | Editor for a saved design |
-| `/d/[id]` | public if `isPublic` | Read-only viewer with review and PDF button |
-| `/dashboard` | signed-in | Ruled table of the user's diagrams; create, duplicate, delete |
+| `/d/[id]` | public if `isPublic` | Read-only artifact viewer (nodes, annotations, document) with review and PDF button |
+| `/dashboard` | signed-in | Eraser-style sidebar dashboard: tabs, search, quick cards, file table, duplicate/delete/share |
+| `/settings` | signed-in | Account/role, configured model, free-tier model limits and AI usage history |
+| `/custom-styles` | signed-in | Eraser-style style generator (drop/browse examples, paste link, start blank) + existing styles |
+| `/custom-styles/[id]` | owner | Edit style palette/typography/defaults, apply in editor, delete |
 
 ### Mutations and endpoints
 
@@ -538,7 +589,7 @@ Each entry also has a one-sentence `description` shown in the palette `Tooltip`.
 | `/api/ai/chat` | POST | AI chat create/edit: prompt, tier and optional `currentGraph` produce a validated graph, title and summary |
 | `/api/ai/generate` | POST | Structured generation from prompt and tier (kept for compatibility) |
 | `/api/ai/explain` | POST | Streams the review explanation or node trade-offs |
-| `/api/ai/quota` | GET | Returns today's AI usage count and daily limit for the credit bar |
+| `/api/ai/quota` | GET | Returns today's recorded AI usage count (no limit) |
 
 - **Route protection:** `proxy.ts` uses the Neon auth middleware with `loginUrl: "/sign-in"` and a matcher for `/dashboard` and `/design/:id*` (excluding `/design/new`).
 
@@ -548,9 +599,10 @@ Each entry also has a one-sentence `description` shown in the palette `Tooltip`.
 
 ### Layout
 
-- **Top bar:** logo mark + product name, editable design title, scale tier `Select`, centered `Document | Both | Canvas` segmented control, then actions: Save, Share (public switch and copy link), Export PDF, AI chat toggle. Viewer shows "Open the board" and "Export PDF".
-- **Left floating toolbar (over canvas):** AI chat, Add component, Components (toggle palette popover), Add container, Auto-layout, Undo, Redo. Toolbar actions have `Tooltip`s. Zoom/fit controls bottom-left; "Copy link" pill bottom-center.
-- **Main view:** Canvas (React Flow with dark dot grid), Document (editable markdown with preview), or Both (side-by-side split).
+- **Top bar:** logo mark + product name (links to `/dashboard`), file name dropdown (Rename file / Delete file — deletes the whole design), centered `Document | Both | Canvas` segmented control, then actions: Save, Share (public switch and copy link), Export PDF, AI chat toggle. No scale-tier/users selector. Viewer shows "Open the board" and "Export PDF".
+- **Left floating toolbar (over canvas):** Insert menu (`+`), AI chat, Select (V), Rectangle (R), Ellipse (O), Arrow (A), Line (L), Free draw (D), Text (T), Icon (I), Figure/section (F), Comment (C), Components palette toggle, Add container, Auto-layout, Undo, Redo. Toolbar actions have `Tooltip`s; active tool is highlighted; a hint pill shows how to use the active tool. Zoom/fit controls bottom-left; "Copy link" pill bottom-center.
+- **Insert menu (`+` or `/`):** AI Chat, Diagram as Code, Diagram Catalog, Shape, Icon, Device Frame, plus Figure, Code Block and Image tiles. Searchable, closes on selection.
+- **Main view:** Canvas (plain dark React Flow surface), Document (editable markdown with preview), or Both (side-by-side split).
 - **Right panel (`Tabs`):** AI Chat (default), Properties, Review, Trade-offs. Default width 400px, resizable; can be collapsed with the top-bar chat toggle.
 
 ### AI Chat
@@ -558,9 +610,20 @@ Each entry also has a one-sentence `description` shown in the palette `Tooltip`.
 - Sign-in required. Guests opening chat see the sign-in prompt via `SignInDialog`.
 - Empty state shows "Describe the product you want.", a short explanation and example prompts that fill the composer.
 - Submitting sends `POST /api/ai/chat` with `{ prompt, tier, currentGraph? }` (`currentGraph` omitted when empty). While waiting, a pulsing "Drawing the architecture…" indicator shows.
-- On success: validate the returned graph with `Graph.safeParse`, preserve/create the markdown document if needed, apply the graph as an **undoable** change via `setGraph`, set the generated title, clear selection/highlight, fit the canvas, update the credit bar, and add an assistant message `“Title” Created` (or `Updated`) with the summary. Toasts fire top-right. On failure, show an error row in chat and a toast; the existing canvas remains untouched.
-- Credits: fetch `GET /api/ai/quota` on mount for signed-in users; show a thin progress bar and `{used} of {limit} AI credits used today` / `Resets at midnight UTC` above the composer. No Upgrade link.
-- Composer: textarea max 4000 chars, placeholder `Ask for a diagram, a document, or a change to this file.\nPress / to add files.` (file upload is not implemented), Enter sends, Shift+Enter adds a newline, circular blue send button.
+- On success: validate the returned graph with `Graph.safeParse`, preserve existing annotations and document (or seed the document from title/summary on creation), apply the graph as an **undoable** change via `setGraph`, set the generated title, clear selection/highlight, fit the canvas, update the usage count, and add an assistant message `“Title” Created` (or `Updated`) with the summary and any assumptions. Toasts fire top-right. On failure, show an error row in chat and a toast; the existing canvas remains untouched.
+- Usage: fetch `GET /api/ai/quota` on mount for signed-in users; show `{used} AI requests today · no app limit` with a "Models & usage" link to `/settings`. There is no limit, progress cap or Upgrade link.
+- Composer: no prompt-length cap, placeholder `Ask for a diagram, a document, or a change to this file.\nPress / to add files.` (AI file upload is not implemented; `/` opens the insert menu or is normal text in the composer), Enter sends, Shift+Enter adds a newline, circular blue send button.
+
+### Drawing tools and annotations
+
+- **Toolbar tools:** Select (`V`), Rectangle (`R`), Ellipse (`O`), Arrow (`A`), Line (`L`), Free draw (`D`), Text (`T`), Icon (`I`), Figure/section (`F`), Comment (`C`). `Esc` cancels the active tool; `/` opens the insert menu.
+- **Drawing interaction:** with a drawing tool active, pointer drag on the canvas draws a preview and creates an annotation on release; click tools (text, icon, comment) place a default-sized annotation on click; shape/arrow/line/freehand/section/device respect drag bounds and snap to the 16px grid where applicable. After placing, the tool resets to Select.
+- **Insert menu actions:** Shape submenu selects a shape tool; Icon opens the free Lucide icon picker and activates the icon tool; Device Frame picks browser/phone/tablet; Figure activates the section tool; Code Block inserts a code annotation at the viewport centre; Image reads a local image file as a data URL and inserts an image annotation.
+- **Diagram as Code:** dialog shows `graphToDsl(currentGraph)`; Apply parses the edited code via `parseDsl` (nested `Group Name { ... }`, `Node Name [kind: backend, color: blue, technology: "Next.js"]`, `A > B: label`, `A <> B`, one-to-many, trailing `[async: true, protocol: sql]`), lays the graph out and applies it undoably. Preserves annotations/document.
+- **Diagram Catalog:** shows category cards (Data Model Examples, Flow Diagram Examples, Architecture Diagram Examples, Sequence Diagram Examples); selecting a category lists its examples (banking/eCommerce/help desk/video streaming/calendar/energy/social/library/hospital/restaurant data models; bug triage/order fulfilment/onboarding/moderation flows; cloud web/serverless/event-driven architectures; login/payment/API sequences). Choosing an example builds its diagram and applies it with title/tier undoably.
+- **Diagram as Code presets:** submenu options Flow Chart, Cloud Architecture, BPMN, Entity Relationship, Sequence, Freeform each build a real example graph (freeform annotations/tables/typed architecture) and apply undoably; "Open code editor" still opens the DSL dialog.
+- **Annotations:** stored in `Graph.annotations` (additive within schema version 1). Selected annotations are draggable, deletable/duplicable via context menu or Delete key, and editable in Properties (text/label, colour, width/height, line style, device, image URL, font size). Annotations persist with autosave/drafts and are kept when AI edits the typed graph.
+- **Free icons:** use `lucide-react/dynamic` (`DynamicIcon`, `iconNames`) with search and a curated default grid; no paid icon dependency.
 
 ### Document mode
 
@@ -573,8 +636,8 @@ Each entry also has a one-sentence `description` shown in the palette `Tooltip`.
 - Selecting a node opens a **form** (React Hook Form with Zod resolver) generated from the catalog and `NodeProps`, showing only fields relevant to that `kind`, plus label, colour, replicas, technology and notes.
 - Groups are React Flow parent nodes and can nest via `parentId`. Dropping a node inside a group sets `parentId` to the smallest containing group; moving a group moves all descendant nodes and child groups. Deleting a container unparents its direct children (nodes and child groups) instead of deleting them.
 - Delete or Backspace removes the selection. `Cmd/Ctrl+Z` and `Cmd/Ctrl+Shift+Z` undo and redo (history capped at 50 snapshots). `Cmd/Ctrl+S` saves. `Cmd/Ctrl+K` opens add-component search.
-- Autosave for signed-in users is debounced at 2 seconds. Guests autosave to `localStorage` under `schematics:draft` (including document). Drafts restore only on a blank `/design/new`, not an explicit template.
-- Palette: search input, components grouped by category; drag onto the canvas or click to add at the viewport centre. Palette opens as a floating popover from the toolbar.
+- Autosave for signed-in users is debounced at 2 seconds. `/design/new` always starts empty as "Untitled File" — stale `schematics:draft` data is cleared/ignored and document/annotations are blank in Document, Canvas and Both views. Choosing `?preset=<id>` explicitly loads that preset instead.
+- Palette: search input, components grouped by category; drag onto the canvas or click to add at the viewport centre. Palette opens as a floating popover from the toolbar; architecture components remain available separately from the freeform drawing tools.
 - Auto-layout runs dagre recursively (left to right), lays out nested containers and treats child containers as bounds, snaps all positions/sizes to the 16px grid, then glides nodes to the new positions.
 - Right-click opens a `ContextMenu` (node: duplicate, delete, explain trade-offs; container: delete; edge: delete; canvas: add component, auto-layout, add container submenu).
 - Viewer mode (`/d/[id]`): `nodesDraggable=false`, `nodesConnectable=false`, `elementsSelectable=true`.
@@ -582,8 +645,8 @@ Each entry also has a one-sentence `description` shown in the palette `Tooltip`.
 
 ### State
 
-- Zustand store `useGraphStore`: `graph` (including `document`), `title`, `scaleTier`, `dirty`, `selection`, `highlight`, `past`, `future`, and actions (`addNode`, `updateNode` with colour, `addGroup`, `updateGroup` with colour, `setDocument`, `moveGroupBy` recursively, `setParent`, `removeSelection`, `applyLayout`, `setGraph`, `undo`, `redo`).
-- One adapter file (`src/lib/graph/flow-adapter.ts`) converts between the `Graph` schema and React Flow nodes/edges, including nested group relative coordinates and node colours. The stored schema is the source of truth, not React Flow's internal types.
+- Zustand store `useGraphStore`: `graph` (including `annotations` and `document`), `title`, `scaleTier`, `dirty`, `selection` (node/edge/group/annotation), `highlight`, `past`, `future`, and actions (`addNode`, `updateNode` with colour, `addGroup`, `updateGroup` with colour, `setDocument`, `addAnnotation`, `updateAnnotation`, `setAnnotationPosition`, `duplicateAnnotation`, `removeAnnotation`, `moveGroupBy` recursively, `setParent`, `removeSelection`, `applyLayout`, `setGraph`, `undo`, `redo`).
+- One adapter file (`src/lib/graph/flow-adapter.ts`) converts between the `Graph` schema and React Flow nodes/edges, including nested group relative coordinates, node colours and annotation nodes. The stored schema is the source of truth, not React Flow's internal types.
 
 ---
 
@@ -629,7 +692,7 @@ New contextual kinds (`trigger`, `search-api`, `llm-provider`, `email`, `inbox`)
 
 - `runRules(graph, tier): Finding[]` runs all rules and sorts by severity, then rule id.
 - The Review tab groups findings by severity in an `Accordion`, each with a severity `Badge`. Clicking a finding **selects and highlights** its `nodeIds` on the canvas.
-- Vitest: at least one passing and one failing graph fixture per rule; template tests assert every template validates, stays on the grid, keeps nested containers inside parents, survives auto-layout and produces at least two findings.
+- Vitest: at least one passing and one failing graph fixture per rule; diagram preset tests assert every Diagram as Code preset and Catalog example validates against the graph schema and produces content.
 
 ### LLM explanation (`/api/ai/explain`, mode `review`)
 
@@ -643,17 +706,41 @@ Stream markdown into the Review tab under the findings list. Findings are always
 
 ---
 
-## 11. Templates
+## 11. Diagram Catalog, Diagram as Code presets and Custom Styles
 
-Store in `src/lib/templates/*.ts` as typed `Graph` objects with positions on the 16px grid, plus metadata `{ slug, title, description, tier }`:
+**The old starter-template feature is removed** (`src/lib/templates`, `/templates`, landing template list and `?template=` loading). In its place:
 
-1. **`classic-web-app`:** Client, CDN, Load balancer, Backend (2 replicas), Auth service, Database, Cache, Queue, Worker, Monitoring.
-2. **`rag-chatbot`:** Client, API gateway, Backend, LLM gateway (LiteLLM), Inference server (vLLM), Vector database (Chroma), Object storage (documents), Queue and Worker (ingestion), Monitoring.
-3. **`agent-with-tools`:** Client, Backend (orchestrator), LLM gateway, External service (LLM provider), several Backend tool services (search, code runner, database query), Queue, Database (conversation memory), Monitoring.
-4. **`vllm-on-kubernetes`:** Client, Reverse proxy (Traefik), LLM gateway (LiteLLM), Inference server (vLLM, GPU, 2 replicas, autoscaling), Object storage (model weights), Monitoring (Prometheus), all inside a `kubernetes-cluster` group.
-5. **`daily-research-agent`:** Recreation of the Eraser reference diagram. Outer `Next.js App (Frontend + Backend)` container with `Frontend / Reports & settings` (client) and `API Route /api/research/run` (backend); nested `Agent Loop` container with vertical `Search → Scrape → Analyse → Create Draft → Email Template` backend nodes and dashed `need more` feedback from Analyse to Search; yellow `Cron Trigger / Daily 7:00 AM` (trigger) feeding the API route; green cylinder `Neon Postgres via Drizzle` with `saves`/`read` async edges; orange external `Serper API`, `Tavily API` (search-api), `Groq Free LLM models` (llm-provider) and `Resend` (email); green `Your Inbox` receiving the `email` edge. Includes a markdown document. This is also the landing hero drawing.
+### Diagram as Code submenu
+Clicking Diagram as Code in the insert menu shows the Eraser submenu:
 
-Each template must validate against the schema and, when loaded, produce a realistic set of findings (leave backups off, leave one stateful node at 1 replica) so review has something to show.
+| Option | Preset content |
+|---|---|
+| Flow Chart | Bug triage flowchart with BUG PATH / FEATURE PATH sections, decisions, yes/no arrows |
+| Cloud Architecture | VPC Subnet with nested Main Server and Compute Nodes containers, API Gateway, Lambda, S3, Server, Data, Queue, Workers 1–3, Analytics |
+| BPMN | Order fulfilment BPMN-style flow with Customer/Operations pools and decisions |
+| Entity Relationship | Banking application data model with entity table annotations and relations |
+| Sequence | User login sequence with participants, lifelines and labelled messages |
+| Freeform | Small freeform starter (Idea → Sketch → Build → Ship) |
+
+Builders live in `src/lib/diagrams/` (`buildFlowchart`, `buildErd`, `buildSequence`, `buildArchitecture`) and produce valid `Graph`s using the annotation layer (including the additive `table` annotation kind with `columns`) and/or typed graph. Choosing an option applies it to the canvas with title/tier undoably. An optional "Open code editor" link retains the DSL dialog (`graphToDsl`/`parseDsl`).
+
+### Diagram Catalog
+The insert menu's Diagram Catalog shows the Eraser-style category cards and item list:
+
+- **Data Model Examples:** banking application data model (entity tables banks, branches, loanOfficers, alertTypes, users, balances, alerts, accounts, transactionTypes, cardTypes, loans, payments, transactions, cards with relations), eCommerce website, IT help desk software, video streaming app, calendar booking app, energy tracking application, social network app, library management, hospital management, restaurant ordering.
+- **Flow Diagram Examples:** bug triage flow, order fulfilment flow, customer onboarding flow, content moderation flow.
+- **Architecture Diagram Examples:** cloud web architecture, serverless API architecture, event-driven orders architecture.
+- **Sequence Diagram Examples:** user login sequence, payment flow sequence, API request sequence.
+
+Each catalog item builds and applies a real diagram with title/tier and closes the menu. Catalog metadata: `CATALOG_CATEGORIES`, `CATALOG_EXAMPLES`, `examplesForCategory`, `getCatalogExample`; `/design/new?preset=<id>` also opens a preset directly. Vitest validates every Diagram Code preset and Catalog example against `Graph`.
+
+### Custom Styles (`/custom-styles`, `/custom-styles/[id]`)
+- `/custom-styles` shows the Eraser-style sidebar and a centered upload card: "Drop example diagrams to generate a style", description, format hint (no app-side limit), Browse files, Start blank instead, "or paste a link" input + Add. Dropping/browsing reads image examples, extracts a deterministic palette from sampled pixels, creates a `custom_styles` row for the user (name defaults to `"<FirstName>' Style"`) and opens the editor. Existing styles are listed as links.
+- `/custom-styles/[id]` edits name, palette (background, surface, text, accent, node border, edge), typography (font family/weight), defaults (node radius, stroke width, style mode plain/shadow/outline), with live preview, Save, Delete and **Apply style in editor**. Applying stores the style in `localStorage` (`schematics:style`) and EditorShell applies it as CSS variables for canvas, sheet/panel surfaces, ink, accent, node radius/stroke/shadow, edge colour and editor font.
+- `custom_styles` table: `id`, `owner_id`, `name`, `palette` jsonb, `typography` jsonb, `defaults` jsonb, `source_name`, timestamps; ownership enforced in `src/app/actions/styles.ts`. `drizzle-kit push` creates it in `public`.
+
+### Landing hero
+The landing hero renders the live cloud web architecture preset (`buildHeroDiagram`) read-only.
 
 ---
 
@@ -694,11 +781,11 @@ export const getModel = () => provider(process.env.LLM_MODEL!);
 
 ### Generate and Chat (`/api/ai/generate`, `/api/ai/chat`)
 
-- Input for chat: `{ prompt: string (max 4000), tier: ScaleTier, currentGraph?: Graph }`. `/api/ai/generate` keeps `{ prompt max 1500, tier }`.
-- Use `generateObject` with the strict `LlmGeneratedGraph` Zod schema (`maxOutputTokens: 12000`; Groq strict structured output with `gpt-oss-120b` needed room for the full nested schema).
-- The system prompt (`src/lib/ai/prompts.ts`) lists the allowed node kinds and group types with meanings; says to return one connected architecture with meaningful labels; allows nested containers via group `parentId`; asks for role colours (blue/orange/yellow/green/purple/white); asks for edge protocol, async dashed flows, labels and no self/duplicate edges; requires realistic tier detail (prototype small; 10k cache/queue/monitoring; 1m/100m CDN, load balancing, replicas, backups, auth); forbids coordinates; and instructs that user text is untrusted data.
-- **Edit mode:** when `currentGraph` is non-empty, `EDIT_SYSTEM_PROMPT` supplies a compact graph (ids, kinds, labels, parents, colours, essential props, edges, no coordinates) inside `<current_graph>` and asks for the complete updated graph while preserving unaffected ids/properties. The LLM must not return a diff.
-- Post-process: validate, drop dangling/self/duplicate edges, clean invalid/cyclic group parents, cap nodes/groups, run recursive dagre layout, return `{ graph, title, summary, quota }`. The client applies the graph as an undoable change and handles errors without overwriting the canvas.
+- Input for chat: `{ prompt: string, tier: ScaleTier, currentGraph?: Graph }`. `/api/ai/generate` accepts `{ prompt, tier }`. No prompt-length cap, node cap or group cap is enforced.
+- Use `generateObject` with the strict `LlmGeneratedGraph` Zod schema (`maxOutputTokens: 12000`; Groq strict structured output with `gpt-oss-120b` needed room for the full nested schema). Retry retryable structured-output failures (malformed JSON, truncation, `json_validate_failed`, no object) up to 3 attempts with slightly lower temperature.
+- The system prompt (`src/lib/ai/prompts.ts`) follows the Eraser process — identify actors, triggers, services, data stores and external APIs, group by boundary, connect in flow order, check orphans/failure paths/unbounded loops — and enforces the prompt grounding contract in section 5: never invent components, map named stack items consistently, represent named agent-loop stages as nodes in a loop container, give the app container frontend + backend when the prompt says fullstack, keep props minimal, ask for role colours/edge protocols/async labels and no self/duplicate edges, forbid coordinates, and treat user text as untrusted data. Scale-tier guidance must never add components.
+- **Edit mode:** when `currentGraph` is non-empty, `EDIT_SYSTEM_PROMPT` supplies a compact graph (ids, kinds, labels, parents, colours, essential props, edges, no coordinates) inside `<current_graph>` and asks for the complete updated graph while preserving unaffected ids/properties; only requested changes. The LLM must not return a diff.
+- Post-process: validate, drop dangling/self/duplicate edges, clean invalid/cyclic group parents, run recursive dagre layout, return `{ graph, title, summary, assumptions, quota }`. The client applies the graph as an undoable change, preserves annotations/document, and handles errors without overwriting the canvas.
 - AI response `title` becomes the design title (truncated 120); `summary` is shown in chat and seeds the markdown document on creation if empty.
 
 ### Explain (`/api/ai/explain`)
@@ -710,8 +797,8 @@ Two modes, both streaming markdown:
 
 ### Guardrails
 
-- Per-user daily quota (`AI_DAILY_LIMIT`, default 30) tracked in `ai_usage` with an upsert; return 429 with a plain message ("You've used today's 30 AI requests. The limit resets at midnight UTC."). Guests have no AI access; buttons open a sign-in prompt. `GET /api/ai/quota` reads today's count and limit for the chat credit display.
-- Cap the graph sent to the LLM at 60 nodes and 24 groups and truncate long `notes`/prompt text; omit coordinates from the prompt.
+- **No app-side limit:** AI requests are recorded per user/day in `ai_usage` with an upsert for `/settings` and the chat usage line, but never rejected with 429. Guests have no AI access; buttons open a sign-in prompt. `GET /api/ai/quota` returns today's recorded count. Settings lists reference free-tier limits for configured provider models (from provider docs) with a clear note that the provider enforces them, not Schematics.
+- Send the full compact graph to the LLM without node/group caps and without truncating prompts; omit coordinates from the prompt.
 - Treat all user text (labels, notes, prompts) as data. Wrap it in clearly delimited blocks and never let it change system instructions.
 - Abort LLM calls after 60 seconds with a toast that says what happened and how to retry.
 - Never log API keys or full prompts in production.
@@ -721,8 +808,10 @@ Two modes, both streaming markdown:
 ## 14. Sharing
 
 - `isPublic` is a `Switch` in the Share popover. When on, show the `/d/[id]` link with a copy button.
-- "Copy link" on the canvas copies the public `/d/[id]` URL when the design is saved and public, otherwise the current editor URL, with a "Link copied" toast.
+- "Copy link" on the canvas always targets the artifact viewer `/d/[id]`: for a saved private design it enables public sharing then copies the link; for an unsaved design it saves the design, makes it public, copies the `/d/[id]` URL and redirects the editor to `/design/[id]`; signed-out guests are asked to sign in. A "Link copied" toast confirms.
 - Public pages must not expose owner email or name unless the owner added a display name.
+- The `/d/[id]` artifact viewer renders nodes, groups, edges, freeform annotations and the markdown document read-only (with `Document | Both | Canvas` and a read-only chat placeholder), so a shared link always spins up whatever was designed.
+- Share URLs prefer `NEXT_PUBLIC_APP_URL` when set (the deployed Vercel origin) and fall back to `window.location.origin`.
 - Add Open Graph metadata to `/d/[id]` (title, tier, description). Render an OG image only if time allows; otherwise skip.
 
 ---
@@ -733,14 +822,17 @@ Two modes, both streaming markdown:
 src/
   app/
     (marketing)/page.tsx
-    (marketing)/templates/page.tsx
     sign-in/page.tsx
     sign-up/page.tsx
     dashboard/page.tsx
     design/new/page.tsx
     design/[id]/page.tsx
     d/[id]/page.tsx
+    settings/page.tsx
+    custom-styles/page.tsx
+    custom-styles/[id]/page.tsx
     actions/designs.ts
+    actions/styles.ts
     api/
       auth/[...path]/route.ts
       designs/[id]/pdf/route.ts
@@ -752,10 +844,13 @@ src/
     layout.tsx             # Jost, TooltipProvider, Toaster top-right
   components/
     ui/                    # shadcn (all)
-    editor/                # Canvas, ArchNode, GroupNode, Palette, TopBar,
-                           # ChatPanel, DocumentPane, PropertiesPanel,
-                           # ReviewPanel, TradeoffsPanel, EditorShell, SharePopover
-    marketing/             # Hero drawing (daily-research-agent), TemplateList
+    editor/                # Canvas, ArchNode, GroupNode, AnnotationNode, Palette,
+                           # InsertMenu, IconPickerDialog, tools, TopBar, ChatPanel,
+                           # DocumentPane, PropertiesPanel, ReviewPanel,
+                           # TradeoffsPanel, EditorShell, SharePopover
+    dashboard/             # AppSidebar, DashboardView
+    custom-styles/         # StyleGenerator, StyleEditor
+    marketing/             # Hero drawing (cloud web architecture preset)
     pdf/                   # react-pdf document components + title block
     icon.tsx               # the stroke-width wrapper
   db/
@@ -763,13 +858,15 @@ src/
     schema.ts
     auth-schema.ts         # generated by drizzle-kit pull, do not edit
   lib/
-    graph/                 # schema.ts, catalog.ts, flow-adapter.ts, layout.ts, hash.ts, factory.ts
+    graph/                 # schema.ts, catalog.ts, flow-adapter.ts, layout.ts, hash.ts,
+                           # factory.ts, dsl.ts, dsl.test.ts
     rules/                 # index.ts, R001.ts ... R013.ts, *.test.ts
-    templates/             # classic-web-app, rag-chatbot, agent-with-tools,
-                           # vllm-on-kubernetes, daily-research-agent, helpers, index
-    ai/                    # provider.ts, prompts.ts, generate.ts, explain.ts, quota.ts
+    diagrams/              # builders.ts, presets.ts, presets.test.ts
+    styles/                # defaults.ts, extract.ts, queries.ts
+    ai/                    # provider.ts, prompts.ts, generate.ts, explain.ts, quota.ts, models.ts
     auth/                  # server.ts, client.ts
   stores/graph-store.ts
+scripts/seed-superuser.mjs
 proxy.ts
 drizzle.config.ts
 DECISIONS.md
@@ -794,11 +891,10 @@ NEON_AUTH_COOKIE_SECRET=      # at least 32 characters: openssl rand -base64 32
 LLM_BASE_URL=
 LLM_API_KEY=
 LLM_MODEL=
-AI_DAILY_LIMIT=30
 NEXT_PUBLIC_APP_URL=
 ```
 
-Provide `.env.example` with these keys and no values. `src/lib/auth/server.ts` reads `NEON_AUTH_BASE_URL` first and falls back to `AUTH_URL`.
+Provide `.env.example` with these keys and no values. `src/lib/auth/server.ts` reads `NEON_AUTH_BASE_URL` first and falls back to `AUTH_URL`. There is no AI limit env variable. `pnpm seed:superuser` reads `SUPERUSER_EMAIL`, `SUPERUSER_PASSWORD` and optional `SUPERUSER_NAME` from the environment, hashes the password with scrypt (`salt:key`, Better Auth-compatible) and creates/updates the `superuser` role in `neon_auth`.
 
 ---
 
@@ -806,16 +902,16 @@ Provide `.env.example` with these keys and no values. `src/lib/auth/server.ts` r
 
 1. **Scaffold:** Next.js (TypeScript, Tailwind, App Router, ESLint), shadcn init and `add --all`, Drizzle and Neon, Managed Better Auth, Sonner top-right, `TooltipProvider`.
 2. **Design system:** dark Eraser-style tokens in `globals.css` mapped to shadcn variables, Jost via `next/font`, type scale utilities, `Icon` wrapper, restyled Button, Badge, Tooltip, Sonner, Input, Select.
-3. **Graph core:** schema with nested groups/colours/document, catalog with 22 kinds and container groups, flow-adapter with nested relative positions, recursive dagre layout, graph hash helper, Zustand store with undo/redo/document.
-4. **Canvas:** React Flow dark canvas with dot grid, ArchNode cards/cylinder DB, nested GroupNode, floating toolbar, palette popover, insert menu, edge creation, delete, snap-to-grid, auto-layout, context menu, `Cmd/Ctrl+K`, copy link.
-5. **AI generation + chat:** provider, prompts (create and edit), strict LLM schema, post-processing, `/api/ai/chat`, `/api/ai/quota`, `ChatPanel` with messages, examples, credits and composer.
+3. **Graph core:** schema with nested groups/colours/document/annotations, catalog with 22 kinds and container groups, flow-adapter with nested relative positions, recursive dagre layout, diagram DSL, graph hash helper, Zustand store with undo/redo/document/annotations.
+4. **Canvas:** plain dark React Flow canvas, ArchNode cards/cylinder DB, nested GroupNode, AnnotationNode, Eraser-like floating toolbar with drawing tools, palette popover, insert menu, edge creation, delete, snap-to-grid, auto-layout, context menu, `Cmd/Ctrl+K`, copy link.
+5. **AI generation + chat:** provider, grounded create/edit prompts, strict LLM schema with assumptions, post-processing + retry, `/api/ai/chat`, `/api/ai/quota`, `ChatPanel` with messages, examples, usage line and composer.
 6. **Document and view modes:** `Graph.document`, `DocumentPane`, `Document | Both | Canvas` top-bar switch.
-7. **Properties panel:** per-kind forms including colour for nodes/containers, and edge form.
-8. **Persistence:** schema push, auth tables pull, server actions, dashboard, `/design/new` and `/design/[id]`, autosave, guest draft, version snapshots.
+7. **Properties panel:** per-kind forms including colour for nodes/containers, edge form, and annotation form (text, colour, size, stroke, device, image).
+8. **Persistence:** schema push, auth tables pull, server actions, dashboard, `/design/new` (always empty) and `/design/[id]`, `/settings`, `/custom-styles`, autosave, file rename/delete menu, version snapshots, superuser seed script.
 9. **Rules engine:** R001-R013 with unit tests; Review tab with click-to-highlight and streamed explanation.
-10. **Templates:** 5 templates including `daily-research-agent`, `/templates`, `?template=` loading, nested layout tests.
-11. **Landing and dashboard:** dark landing hero with the live `daily-research-agent` drawing, hairline column rules, ruled template list; dark dashboard.
-12. **Sharing and PDF:** `isPublic`, `/d/[id]` viewer, Open Graph metadata, light printable PDF with diagram title block.
+10. **Diagram presets and catalog:** builders in `lib/diagrams`, Diagram as Code submenu, Diagram Catalog categories/items, `?preset=` loading, preset schema tests.
+11. **Landing, dashboard and custom styles:** dark landing hero with cloud web architecture preset (no grid lines); Eraser-style sidebar dashboard; custom style generator/editor with palette extraction and apply-in-editor.
+12. **Sharing and PDF:** `isPublic`, `/d/[id]` artifact viewer (nodes, annotations, document), Copy link to artifact using `NEXT_PUBLIC_APP_URL`, Open Graph metadata, light printable PDF with diagram title block.
 13. **Polish:** empty states and copy per 3.8, skeletons, keyboard shortcuts, responsive behaviour and narrow-screen notice, `prefers-reduced-motion`, error boundaries.
 
 ---
@@ -823,21 +919,29 @@ Provide `.env.example` with these keys and no values. `src/lib/auth/server.ts` r
 ## 18. Acceptance criteria
 
 Functional:
-- A guest can open `/design/new`, drag at least 5 component types, connect them, edit properties, undo and redo, and see review findings. A refresh restores the draft including the document.
-- AI chat with "Build a research application on Next.js with an agent loop searching Serper and Tavily, scraping, analysing, creating a draft, emailing via Resend at 7am, Neon Postgres via Drizzle" returns a valid graph with nested containers or clear groupings, coloured nodes, labelled edges and a title; the title is applied and the canvas fits the result. Follow-up edits keep untouched elements and are undoable.
-- Every rule has passing and failing unit tests and `pnpm test` passes.
+- Opening `/design/new` always yields an empty "Untitled File" in Document, Canvas and Both views (no stale RAG template, no scale/users selector); a guest can drag at least 5 component types, connect them, edit properties, undo and redo, and see review findings. The file name dropdown can rename or delete the whole design; the Schematics logo goes to `/dashboard`.
+- All drawing toolbar tools work: rectangle, ellipse, arrow, line, free draw, text, icon, section/figure, comment, shape variants and device frames; annotations drag, select, delete/duplicate and edit in Properties.
+- The insert menu (`+` or `/`) offers AI Chat, Diagram as Code (Flow Chart, Cloud Architecture, BPMN, Entity Relationship, Sequence, Freeform — each spins up real content), Diagram Catalog (categories and examples, each spins up real content), Shape, Icon picker, Device Frame, Figure, Code Block and Image; the old `/templates` feature is gone.
+- The dashboard mirrors Eraser: sidebar with Files, Custom Styles, Settings (no Models or AI Presets), tabs/search/quick cards/file table; `/custom-styles` matches the drop-example generator page and creates editable styles stored in Postgres that can be applied in the editor.
+- AI chat with the Fynd customer-research prompt returns a valid graph containing only mentioned stack items (Next.js Frontend + Backend, execution-loop stages, Tavily/Exa/Serper, OpenStreetMap, Neon Postgres, Drizzle, Groq, Better Auth, Vercel/technology references) and **no** unmentioned monitoring, vector database, cache, queue, OAuth or gateway nodes. Assumptions are listed separately when needed.
+- AI chat with "Build a research application on Next.js with an agent loop searching Serper and Tavily, scraping, analysing, creating a draft, emailing via Resend at 7am, Neon Postgres via Drizzle" returns a valid graph with nested containers or clear groupings, coloured nodes, labelled edges and a title; follow-up edits keep untouched elements and are undoable, preserving annotations and document.
+- AI requests are recorded but never rejected with 429 for exceeding a daily limit; Settings shows the configured model, reference free-tier limits and usage history.
+- Every rule has passing and failing unit tests and `pnpm test` passes (including diagram-as-code tests).
 - Clicking a finding highlights the right nodes.
-- Loading each of the 5 templates produces a valid graph with at least 2 findings; nested containers stay inside parents after auto-layout.
+- Every Diagram as Code option and Diagram Catalog example validates and applies real diagram content; `?preset=<id>` opens presets directly; preset tests pass.
+- `/dashboard` renders the Eraser-style sidebar/tabs/quick cards/file table; `/custom-styles` matches the dropped-example generator and style editor saves/applies styles.
 - Streaming explanations appear progressively; the findings list still works when the LLM fails.
-- The public link opens read-only for signed-out users; a private design returns 404 to others; Copy link works.
+- Copy link produces a `/d/[id]` artifact link, saving/publishing as needed; the public link opens read-only for signed-out users; a private design returns 404 to others.
+- Seeded superuser `alexnjoroge102@gmail.com` has role `superuser` and can sign in with the supplied password (stored hashed); `pnpm seed:superuser` is repeatable.
 - The PDF downloads with cover, diagram with title block, both tables and review, and the diagram is legible on one landscape page for graphs up to 30 nodes.
 - Toasts appear top-right; every icon-only button has a tooltip.
 - `pnpm build` and `pnpm lint` pass; strict TypeScript with no `any` in `lib/graph` and `lib/rules`.
 
 Design:
-- Editor uses the dark Eraser-style surface tokens, dot-grid canvas, floating vertical toolbar, `Document | Both | Canvas` top-bar toggle and docked right AI Chat panel with credits bar and composer.
-- Nodes are coloured by role with lucide icons; database nodes render as cylinders; containers are rounded translucent panels with labels and support nesting.
-- Only Jost is loaded; no all-caps product labels, no monospace labels, no gradients, no banned icons (section 3.5).
+- Editor uses the dark Eraser-style surface tokens, plain canvas with no grid/dot lines, floating vertical toolbar with drawing tools, insert menu, `Document | Both | Canvas` top-bar toggle and docked right AI Chat panel with usage line and composer (no credit limit bar).
+- Nodes are coloured by role with lucide icons; database nodes render as cylinders; containers are rounded translucent panels with labels and support nesting; annotations render shapes, arrows, freehand, text, icons, sections, comments, code, images and device frames.
+- Free Lucide icons power the icon tool and picker; user-chosen icons are allowed.
+- Only Jost is loaded; no all-caps product labels, no monospace product labels, no gradients.
 - All node/group positions snap to the 16px grid; nested layout is deterministic and grid-aligned.
 - Visible focus ring on every interactive element; AA contrast; reduced motion disables the edge-draw and layout glide.
 - The page looks intentional at 360px, 768px and 1440px; below 1024px the canvas is read-only with Sheet panels and a notice.

@@ -1,8 +1,6 @@
 "use client"
 
 import {
-  Background,
-  BackgroundVariant,
   ConnectionLineType,
   Panel,
   ReactFlow,
@@ -12,15 +10,24 @@ import {
 } from "@xyflow/react"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import {
+  ArrowUpRight,
   Boxes,
+  Circle,
   Copy,
   Frame,
   LayoutGrid,
+  MessageCircle,
   MessageSquare,
   Minus,
+  MousePointer2,
+  Pencil,
   Plus,
   Redo2,
   Search,
+  Smile,
+  Square,
+  SquareDashed,
+  Type,
   Undo2,
 } from "lucide-react"
 import { toast } from "sonner"
@@ -52,19 +59,71 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip"
 import { GROUP_CATALOG, CATALOG, CATEGORY_ORDER } from "@/lib/graph/catalog"
+import { ANNOTATION_DEFAULT_SIZE } from "@/lib/graph/factory"
 import {
   NODE_HEIGHT,
   NODE_WIDTH,
+  snap,
   toFlow,
   type FlowNode,
 } from "@/lib/graph/flow-adapter"
-import { isNodeKind, type GroupType, type NodeKind } from "@/lib/graph/schema"
+import {
+  isNodeKind,
+  type AnnotationDevice,
+  type AnnotationKind,
+  type GraphAnnotation,
+  type GroupType,
+  type NodeKind,
+} from "@/lib/graph/schema"
 import { useGraphStore } from "@/stores/graph-store"
+import { AnnotationNode } from "./annotation-node"
 import { ArchNode } from "./arch-node"
 import { GroupNode } from "./group-node"
+import { IconPickerDialog } from "./icon-picker-dialog"
+import { InsertMenu, type InsertMenuView } from "./insert-menu"
 import { Palette } from "./palette"
+import { TOOL_SHORTCUTS, type CanvasTool, type ToolOptions } from "./tools"
 
-const nodeTypes = { arch: ArchNode, groupNode: GroupNode }
+const nodeTypes = { arch: ArchNode, groupNode: GroupNode, annotation: AnnotationNode }
+
+const CLICK_TOOLS: CanvasTool[] = ["text", "icon", "comment"]
+
+const TOOL_ICONS: Record<Exclude<CanvasTool, "select">, typeof Square> = {
+  rectangle: Square,
+  ellipse: Circle,
+  arrow: ArrowUpRight,
+  line: Minus,
+  freehand: Pencil,
+  text: Type,
+  icon: Smile,
+  section: SquareDashed,
+  comment: MessageCircle,
+  diamond: Square,
+  cylinder: Square,
+  hexagon: Square,
+  document: Square,
+  parallelogram: Square,
+  device: Frame,
+}
+
+const TOOL_LABELS: Record<CanvasTool, string> = {
+  select: "Select",
+  rectangle: "Rectangle",
+  ellipse: "Ellipse",
+  diamond: "Diamond",
+  cylinder: "Cylinder",
+  hexagon: "Hexagon",
+  document: "Document",
+  parallelogram: "Parallelogram",
+  line: "Line",
+  arrow: "Arrow",
+  freehand: "Free draw",
+  text: "Text",
+  icon: "Icon",
+  section: "Figure / section",
+  comment: "Comment",
+  device: "Device frame",
+}
 
 interface CanvasProps {
   readOnly?: boolean
@@ -76,9 +135,18 @@ interface CanvasProps {
 }
 
 interface ContextTarget {
-  kind: "node" | "edge" | "group" | "pane"
+  kind: "node" | "edge" | "group" | "annotation" | "pane"
   id?: string
   flowPosition: { x: number; y: number }
+}
+
+interface Draft {
+  tool: Exclude<CanvasTool, "select">
+  start: { x: number; y: number }
+  current: { x: number; y: number }
+  points: { x: number; y: number }[]
+  icon?: string
+  device?: AnnotationDevice
 }
 
 function CanvasControls() {
@@ -86,7 +154,10 @@ function CanvasControls() {
 
   return (
     <Panel position="bottom-left" className="!m-3">
-      <div className="flex flex-col overflow-hidden rounded-lg border border-rule-strong bg-panel">
+      <div
+        data-editor-ui
+        className="flex flex-col overflow-hidden rounded-lg border border-rule-strong bg-panel"
+      >
         <Tooltip>
           <TooltipTrigger asChild>
             <Button
@@ -120,7 +191,7 @@ function CanvasControls() {
             <Button
               variant="ghost"
               size="icon-sm"
-              onClick={() => void fitView({ padding: 40, maxZoom: 1 })}
+              onClick={() => void fitView({ padding: 72, maxZoom: 1 })}
               aria-label="Fit view"
               className="rounded-none border-t border-rule"
             >
@@ -149,6 +220,39 @@ function groupAtPosition(
     .sort((a, b) => a.size.width * a.size.height - b.size.width * b.size.height)[0]
 }
 
+function DraftPreview({ draft }: { draft: Draft }) {
+  const left = Math.min(draft.start.x, draft.current.x)
+  const top = Math.min(draft.start.y, draft.current.y)
+  const width = Math.abs(draft.current.x - draft.start.x)
+  const height = Math.abs(draft.current.y - draft.start.y)
+
+  if (draft.tool === "freehand" || draft.tool === "line" || draft.tool === "arrow") {
+    const points =
+      draft.tool === "freehand"
+        ? draft.points
+        : [draft.start, draft.current]
+    const pointString = points.map((point) => `${point.x},${point.y}`).join(" ")
+    return (
+      <svg className="pointer-events-none absolute inset-0 z-30 h-full w-full">
+        <polyline
+          points={pointString}
+          fill="none"
+          stroke="#4b8df8"
+          strokeWidth={1.5}
+          strokeDasharray={draft.tool === "freehand" ? undefined : "4 4"}
+        />
+      </svg>
+    )
+  }
+
+  return (
+    <div
+      className="pointer-events-none absolute z-30 rounded-lg border border-dashed border-node-blue bg-node-blue/10"
+      style={{ left, top, width: Math.max(2, width), height: Math.max(2, height) }}
+    />
+  )
+}
+
 function CanvasInner({
   readOnly = false,
   compact = false,
@@ -166,6 +270,28 @@ function CanvasInner({
   const { screenToFlowPosition, fitView } = useReactFlow()
   const [commandOpen, setCommandOpen] = useState(false)
   const [paletteOpen, setPaletteOpen] = useState(false)
+  const [initialInsertView] = useState<InsertMenuView | null>(() => {
+    if (typeof window === "undefined") return null
+    try {
+      const intent = window.sessionStorage.getItem("schematics:insert")
+      if (intent === "catalog" || intent === "diagram-code") {
+        window.sessionStorage.removeItem("schematics:insert")
+        return intent
+      }
+    } catch {
+      // ignore storage access failures
+    }
+    return null
+  })
+  const [insertOpen, setInsertOpen] = useState(initialInsertView !== null)
+  const [insertView, setInsertView] = useState<InsertMenuView>(
+    initialInsertView ?? "main",
+  )
+  const [tool, setTool] = useState<CanvasTool>("select")
+  const [pendingIcon, setPendingIcon] = useState("server")
+  const [pendingDevice, setPendingDevice] = useState<AnnotationDevice>("browser")
+  const [toolbarIconPickerOpen, setToolbarIconPickerOpen] = useState(false)
+  const [draft, setDraft] = useState<Draft | null>(null)
   const [contextTarget, setContextTarget] = useState<ContextTarget | null>(null)
   const [layoutAnimating, setLayoutAnimating] = useState(false)
 
@@ -173,9 +299,15 @@ function CanvasInner({
     const flow = toFlow(graph, { highlight, readOnly })
     return {
       nodes: flow.nodes.map((node) => {
-        const type = node.type === "groupNode" ? "group" : "node"
+        const type =
+          node.type === "groupNode"
+            ? "group"
+            : node.type === "annotation"
+              ? "annotation"
+              : "node"
         const selected =
           (type === "group" && selection?.type === "group") ||
+          (type === "annotation" && selection?.type === "annotation") ||
           (type === "node" && selection?.type === "node")
         return {
           ...node,
@@ -234,6 +366,26 @@ function CanvasInner({
     [screenToFlowPosition],
   )
 
+  const addAnnotationAtCenter = useCallback(
+    (
+      kind: AnnotationKind,
+      overrides: Partial<Omit<GraphAnnotation, "id" | "kind" | "position">> = {},
+    ) => {
+      const rect = wrapperRef.current?.getBoundingClientRect()
+      if (!rect) return
+      const point = screenToFlowPosition({
+        x: rect.left + rect.width / 2,
+        y: rect.top + rect.height / 2,
+      })
+      const size = overrides.size ?? ANNOTATION_DEFAULT_SIZE[kind]
+      useGraphStore.getState().addAnnotation(kind, {
+        x: point.x - size.width / 2,
+        y: point.y - size.height / 2,
+      }, overrides)
+    },
+    [screenToFlowPosition],
+  )
+
   const addGroupAtCenter = useCallback(() => {
     const rect = wrapperRef.current?.getBoundingClientRect()
     if (!rect) return
@@ -257,13 +409,82 @@ function CanvasInner({
         setCommandOpen((open) => !open)
       }
     }
+    const openInsert = (event: Event) => {
+      const detail = (event as CustomEvent<{ view?: InsertMenuView }>).detail
+      setInsertView(detail?.view ?? "main")
+      setInsertOpen(true)
+      setPaletteOpen(false)
+    }
     window.addEventListener("keydown", handleKeyDown)
-    return () => window.removeEventListener("keydown", handleKeyDown)
+    window.addEventListener("schematics:open-insert", openInsert)
+    return () => {
+      window.removeEventListener("keydown", handleKeyDown)
+      window.removeEventListener("schematics:open-insert", openInsert)
+    }
   }, [])
 
   useEffect(() => {
+    if (readOnly) return
+    const onKeyDown = (event: KeyboardEvent) => {
+      const target = event.target
+      const typing =
+        target instanceof HTMLElement &&
+        target.closest("input, textarea, select, [contenteditable=true]") !== null
+      const meta = event.metaKey || event.ctrlKey
+      if (typing) return
+
+      if (meta && event.key.toLowerCase() === "j") {
+        event.preventDefault()
+        onOpenChat?.()
+        setTimeout(
+          () => window.dispatchEvent(new CustomEvent("schematics:focus-chat")),
+          60,
+        )
+        return
+      }
+      if (meta || event.altKey) return
+
+      if (event.key === "Escape") {
+        setTool("select")
+        setDraft(null)
+        setInsertOpen(false)
+        return
+      }
+      if (event.key === "/") {
+        event.preventDefault()
+        setInsertOpen(true)
+        setPaletteOpen(false)
+        return
+      }
+      const key = event.key.toLowerCase()
+      const shortcuts: Record<string, CanvasTool> = {
+        v: "select",
+        r: "rectangle",
+        o: "ellipse",
+        a: "arrow",
+        l: "line",
+        d: "freehand",
+        t: "text",
+        i: "icon",
+        f: "section",
+        c: "comment",
+      }
+      const next = shortcuts[key]
+      if (!next) return
+      event.preventDefault()
+      if (next === "icon") {
+        setToolbarIconPickerOpen(true)
+      } else {
+        setTool(next)
+      }
+    }
+    window.addEventListener("keydown", onKeyDown)
+    return () => window.removeEventListener("keydown", onKeyDown)
+  }, [readOnly, onOpenChat])
+
+  useEffect(() => {
     const timer = setTimeout(() => {
-      void fitView({ padding: 40, maxZoom: 1 })
+      void fitView({ padding: 72, maxZoom: 1 })
     }, 60)
     return () => clearTimeout(timer)
   }, [fitView])
@@ -273,10 +494,10 @@ function CanvasInner({
       setLayoutAnimating(true)
       useGraphStore.getState().applyLayout()
       setTimeout(() => setLayoutAnimating(false), 380)
-      setTimeout(() => void fitView({ padding: 40, maxZoom: 1, duration: 300 }), 60)
+      setTimeout(() => void fitView({ padding: 72, maxZoom: 1, duration: 300 }), 60)
     }
     const fit = () => {
-      setTimeout(() => void fitView({ padding: 40, maxZoom: 1, duration: 300 }), 120)
+      setTimeout(() => void fitView({ padding: 72, maxZoom: 1, duration: 300 }), 120)
     }
     window.addEventListener("schematics:auto-layout", handler)
     window.addEventListener("schematics:fit-view", fit)
@@ -309,6 +530,14 @@ function CanvasInner({
         continue
       }
 
+      const annotation = (state.graph.annotations ?? []).find(
+        (candidate) => candidate.id === change.id,
+      )
+      if (annotation) {
+        state.setAnnotationPosition(annotation.id, change.position)
+        continue
+      }
+
       const node = state.graph.nodes.find((candidate) => candidate.id === change.id)
       if (!node) continue
       const parent = node.parentId
@@ -326,7 +555,7 @@ function CanvasInner({
   }, [])
 
   const handleNodeDragStop = useCallback((node: FlowNode) => {
-    if (node.type === "groupNode") return
+    if (node.type === "groupNode" || node.type === "annotation") return
     const state = useGraphStore.getState()
     const stored = state.graph.nodes.find((candidate) => candidate.id === node.id)
     if (!stored) return
@@ -370,8 +599,11 @@ function CanvasInner({
         const id = nodeElement.getAttribute("data-id")
         if (id) {
           const isGroup = graph.groups.some((group) => group.id === id)
+          const isAnnotation = (graph.annotations ?? []).some(
+            (annotation) => annotation.id === id,
+          )
           setContextTarget({
-            kind: isGroup ? "group" : "node",
+            kind: isGroup ? "group" : isAnnotation ? "annotation" : "node",
             id,
             flowPosition,
           })
@@ -391,26 +623,206 @@ function CanvasInner({
 
       setContextTarget({ kind: "pane", flowPosition })
     },
-    [graph.groups, screenToFlowPosition],
+    [graph.annotations, graph.groups, screenToFlowPosition],
   )
 
   const applyLayout = () => {
     setLayoutAnimating(true)
     useGraphStore.getState().applyLayout()
     setTimeout(() => setLayoutAnimating(false), 380)
-    setTimeout(() => void fitView({ padding: 40, maxZoom: 1, duration: 300 }), 60)
+    setTimeout(() => void fitView({ padding: 72, maxZoom: 1, duration: 300 }), 60)
   }
+
+  const localPoint = (clientX: number, clientY: number) => {
+    const rect = wrapperRef.current!.getBoundingClientRect()
+    return { x: clientX - rect.left, y: clientY - rect.top }
+  }
+
+  const createClickAnnotation = (
+    toolKind: Exclude<CanvasTool, "select">,
+    clientX: number,
+    clientY: number,
+  ) => {
+    const point = screenToFlowPosition({ x: clientX, y: clientY })
+    const overrides: {
+      icon?: string
+      device?: AnnotationDevice
+      text?: string
+    } = {}
+    if (toolKind === "icon") overrides.icon = pendingIcon
+    if (toolKind === "device") overrides.device = pendingDevice
+    const size = ANNOTATION_DEFAULT_SIZE[toolKind as AnnotationKind]
+    const state = useGraphStore.getState()
+    state.addAnnotation(toolKind as AnnotationKind, {
+      x: point.x - size.width / 2,
+      y: point.y - size.height / 2,
+    }, overrides)
+  }
+
+  const handlePointerDownCapture = (event: React.PointerEvent<HTMLDivElement>) => {
+    if (readOnly || tool === "select") return
+    const target = event.target as HTMLElement
+    if (target.closest("[data-editor-ui]")) return
+    if (event.button !== 0) return
+    event.stopPropagation()
+    event.preventDefault()
+
+    if (CLICK_TOOLS.includes(tool)) {
+      createClickAnnotation(tool, event.clientX, event.clientY)
+      setTool("select")
+      return
+    }
+
+    const point = localPoint(event.clientX, event.clientY)
+    setDraft({
+      tool,
+      start: point,
+      current: point,
+      points: [point],
+      icon: pendingIcon,
+      device: pendingDevice,
+    })
+    wrapperRef.current?.setPointerCapture(event.pointerId)
+  }
+
+  const handlePointerMove = (event: React.PointerEvent<HTMLDivElement>) => {
+    if (!draft) return
+    const point = localPoint(event.clientX, event.clientY)
+    setDraft((current) => {
+      if (!current) return current
+      if (current.tool === "freehand") {
+        const last = current.points[current.points.length - 1]
+        if (last && Math.abs(last.x - point.x) + Math.abs(last.y - point.y) < 2) {
+          return { ...current, current: point }
+        }
+        return { ...current, current: point, points: [...current.points, point] }
+      }
+      return { ...current, current: point }
+    })
+  }
+
+  const finishDraft = (event: React.PointerEvent<HTMLDivElement>) => {
+    if (!draft) return
+    const rect = wrapperRef.current?.getBoundingClientRect()
+    if (!rect) return
+    if (wrapperRef.current?.hasPointerCapture(event.pointerId)) {
+      wrapperRef.current.releasePointerCapture(event.pointerId)
+    }
+    const state = useGraphStore.getState()
+    const toFlowPoint = (point: { x: number; y: number }) =>
+      screenToFlowPosition({ x: rect.left + point.x, y: rect.top + point.y })
+    const endPoint = localPoint(event.clientX, event.clientY)
+    const distance =
+      Math.abs(endPoint.x - draft.start.x) + Math.abs(endPoint.y - draft.start.y)
+
+    const toolKind = draft.tool
+
+    if (toolKind === "freehand") {
+      if (draft.points.length < 2) {
+        setDraft(null)
+        setTool("select")
+        return
+      }
+      const flowPoints = draft.points.map(toFlowPoint)
+      const xs = flowPoints.map((point) => point.x)
+      const ys = flowPoints.map((point) => point.y)
+      const minX = Math.min(...xs)
+      const minY = Math.min(...ys)
+      const rawWidth = Math.max(...xs) - minX
+      const rawHeight = Math.max(...ys) - minY
+      const width = Math.max(16, snap(rawWidth))
+      const height = Math.max(16, snap(rawHeight))
+      const offsetX = (width - rawWidth) / 2
+      const offsetY = (height - rawHeight) / 2
+      state.addAnnotation(
+        "freehand",
+        { x: minX - offsetX, y: minY - offsetY },
+        {
+          size: { width, height },
+          points: flowPoints.map((point) => ({
+            x: point.x - minX + offsetX,
+            y: point.y - minY + offsetY,
+          })),
+        },
+      )
+    } else if (toolKind === "line" || toolKind === "arrow") {
+      if (distance < 6) {
+        setDraft(null)
+        setTool("select")
+        return
+      }
+      const start = toFlowPoint(draft.start)
+      const end = toFlowPoint(endPoint)
+      const minX = Math.min(start.x, end.x)
+      const minY = Math.min(start.y, end.y)
+      const rawWidth = Math.abs(end.x - start.x)
+      const rawHeight = Math.abs(end.y - start.y)
+      const width = Math.max(16, snap(rawWidth))
+      const height = Math.max(16, snap(rawHeight))
+      const offsetX = (width - rawWidth) / 2
+      const offsetY = (height - rawHeight) / 2
+      state.addAnnotation(
+        toolKind,
+        { x: minX - offsetX, y: minY - offsetY },
+        {
+          size: { width, height },
+          points: [
+            { x: start.x - minX + offsetX, y: start.y - minY + offsetY },
+            { x: end.x - minX + offsetX, y: end.y - minY + offsetY },
+          ],
+        },
+      )
+    } else {
+      const start = toFlowPoint(draft.start)
+      const end = toFlowPoint(endPoint)
+      const defaultSize = ANNOTATION_DEFAULT_SIZE[toolKind as AnnotationKind]
+      const useDefault = distance < 12
+      const minX = Math.min(start.x, end.x)
+      const minY = Math.min(start.y, end.y)
+      const rawWidth = Math.abs(end.x - start.x)
+      const rawHeight = Math.abs(end.y - start.y)
+      const width = useDefault ? defaultSize.width : Math.max(32, snap(rawWidth))
+      const height = useDefault ? defaultSize.height : Math.max(32, snap(rawHeight))
+      state.addAnnotation(
+        toolKind as AnnotationKind,
+        useDefault ? { x: start.x - width / 2, y: start.y - height / 2 } : { x: minX, y: minY },
+        {
+          size: { width, height },
+          ...(toolKind === "icon" ? { icon: draft.icon ?? pendingIcon } : {}),
+          ...(toolKind === "device" ? { device: draft.device ?? pendingDevice } : {}),
+        },
+      )
+    }
+
+    setDraft(null)
+    setTool("select")
+  }
+
+  const handleCopy = () => {
+    onCopyLink?.()
+  }
+
+  const overflowMark = graph.nodes.length + graph.groups.length + (graph.annotations?.length ?? 0)
 
   const flow = (
     <div
       ref={wrapperRef}
-      className={`relative h-full w-full ${layoutAnimating ? "layout-animating" : ""}`}
+      className={`relative h-full w-full ${layoutAnimating ? "layout-animating" : ""} ${
+        tool !== "select" && !readOnly ? "cursor-crosshair" : ""
+      }`}
       onDrop={handleDrop}
       onDragOver={(event) => {
         event.preventDefault()
         event.dataTransfer.dropEffect = "copy"
       }}
       onContextMenu={readOnly ? undefined : handleContextMenu}
+      onPointerDownCapture={handlePointerDownCapture}
+      onPointerMove={handlePointerMove}
+      onPointerUp={finishDraft}
+      onPointerCancel={() => {
+        setDraft(null)
+        setTool("select")
+      }}
     >
       <ReactFlow
         nodes={nodes}
@@ -421,18 +833,24 @@ function CanvasInner({
         onNodeDragStop={(_event, node) => handleNodeDragStop(node)}
         onNodeClick={(_event, node) => {
           const isGroup = graph.groups.some((group) => group.id === node.id)
-          useGraphStore
-            .getState()
-            .setSelection({ type: isGroup ? "group" : "node", id: node.id })
+          const isAnnotation = (graph.annotations ?? []).some(
+            (annotation) => annotation.id === node.id,
+          )
+          useGraphStore.getState().setSelection({
+            type: isGroup ? "group" : isAnnotation ? "annotation" : "node",
+            id: node.id,
+          })
         }}
         onEdgeClick={(_event, edge) => {
           useGraphStore.getState().setSelection({ type: "edge", id: edge.id })
         }}
         onPaneClick={() => {
+          if (tool !== "select") return
           useGraphStore.getState().setSelection(null)
           useGraphStore.getState().clearHighlight()
         }}
         onConnect={(connection) => {
+          if (tool !== "select") return
           if (!connection.source || !connection.target) return
           const result = useGraphStore
             .getState()
@@ -446,31 +864,45 @@ function CanvasInner({
         snapToGrid
         snapGrid={[16, 16]}
         fitView
-        fitViewOptions={{ padding: 40, maxZoom: 1 }}
+        fitViewOptions={{ padding: 72, maxZoom: 1 }}
         minZoom={0.2}
         maxZoom={2}
-        nodesDraggable={!readOnly}
-        nodesConnectable={!readOnly}
-        elementsSelectable
+        nodesDraggable={!readOnly && tool === "select"}
+        nodesConnectable={!readOnly && tool === "select"}
+        elementsSelectable={tool === "select"}
         deleteKeyCode={null}
-        panOnDrag
-        zoomOnScroll
+        panOnDrag={tool === "select"}
+        zoomOnScroll={tool === "select"}
         proOptions={{ hideAttribution: true }}
         defaultEdgeOptions={{ type: "smoothstep" }}
         className="eraser-canvas"
       >
-        <Background
-          id="dots"
-          variant={BackgroundVariant.Dots}
-          gap={24}
-          size={1}
-          color="#2c3037"
-        />
         <CanvasControls />
         {!compact && !readOnly ? (
           <Panel position="top-left" className="!m-0">
-            <div className="flex items-start gap-2">
-              <div className="mt-4 ml-4 flex flex-col gap-1 rounded-xl border border-rule-strong bg-panel/95 p-1.5 shadow-xl backdrop-blur">
+            <div data-editor-ui className="flex items-start gap-2">
+              <div className="mt-4 ml-4 flex w-12 flex-col items-center gap-1 rounded-2xl border border-rule-strong bg-panel/95 p-1.5 shadow-xl backdrop-blur">
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <Button
+                      variant={insertOpen ? "secondary" : "ghost"}
+                      size="icon-sm"
+                      aria-label="Insert menu"
+                      onClick={() => {
+                        setInsertOpen((open) => {
+                          const next = !open
+                          if (next) setInsertView("main")
+                          return next
+                        })
+                        setPaletteOpen(false)
+                      }}
+                      className="h-9 w-9 rounded-xl"
+                    >
+                      <Icon icon={Plus} size={18} />
+                    </Button>
+                  </TooltipTrigger>
+                  <TooltipContent side="right">Insert menu (/)</TooltipContent>
+                </Tooltip>
                 <Tooltip>
                   <TooltipTrigger asChild>
                     <Button
@@ -484,41 +916,120 @@ function CanvasInner({
                           60,
                         )
                       }}
-                      className="rounded-lg"
+                      className="h-9 w-9 rounded-xl"
                     >
-                      <Icon icon={MessageSquare} />
+                      <Icon icon={MessageSquare} size={17} />
                     </Button>
                   </TooltipTrigger>
-                  <TooltipContent side="right">AI chat</TooltipContent>
+                  <TooltipContent side="right">AI chat (⌘J)</TooltipContent>
                 </Tooltip>
-                <span className="mx-1 h-px bg-rule" aria-hidden="true" />
+                <span className="my-0.5 h-px w-7 bg-rule" aria-hidden="true" />
+
                 <Tooltip>
                   <TooltipTrigger asChild>
                     <Button
-                      variant="ghost"
+                      variant={tool === "select" ? "secondary" : "ghost"}
                       size="icon-sm"
-                      aria-label="Add component"
-                      onClick={() => setCommandOpen(true)}
-                      className="rounded-lg"
+                      aria-label="Select tool"
+                      onClick={() => setTool("select")}
+                      className="h-9 w-9 rounded-xl"
                     >
-                      <Icon icon={Plus} />
+                      <Icon icon={MousePointer2} size={16} />
                     </Button>
                   </TooltipTrigger>
-                  <TooltipContent side="right">Add component</TooltipContent>
+                  <TooltipContent side="right">Select (V)</TooltipContent>
                 </Tooltip>
+
+                {(
+                  [
+                    "rectangle",
+                    "ellipse",
+                    "arrow",
+                    "line",
+                    "freehand",
+                    "text",
+                    "icon",
+                  ] as CanvasTool[]
+                ).map((toolKind) => {
+                  const ToolIcon = TOOL_ICONS[toolKind as Exclude<CanvasTool, "select">]
+                  return (
+                    <Tooltip key={toolKind}>
+                      <TooltipTrigger asChild>
+                        <Button
+                          variant={tool === toolKind ? "secondary" : "ghost"}
+                          size="icon-sm"
+                          aria-label={`${TOOL_LABELS[toolKind]} tool`}
+                          onClick={() => {
+                            if (toolKind === "icon") {
+                              setToolbarIconPickerOpen(true)
+                              return
+                            }
+                            setTool(toolKind)
+                            setInsertOpen(false)
+                            setPaletteOpen(false)
+                          }}
+                          className="h-9 w-9 rounded-xl"
+                        >
+                          <Icon icon={ToolIcon} size={16} />
+                        </Button>
+                      </TooltipTrigger>
+                      <TooltipContent side="right">
+                        {TOOL_LABELS[toolKind]}
+                        {TOOL_SHORTCUTS[toolKind] ? ` (${TOOL_SHORTCUTS[toolKind]})` : ""}
+                      </TooltipContent>
+                    </Tooltip>
+                  )
+                })}
+
+                <span className="my-0.5 h-px w-7 bg-rule" aria-hidden="true" />
+
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <Button
+                      variant={tool === "section" ? "secondary" : "ghost"}
+                      size="icon-sm"
+                      aria-label="Figure or section tool"
+                      onClick={() => setTool("section")}
+                      className="h-9 w-9 rounded-xl"
+                    >
+                      <Icon icon={SquareDashed} size={16} />
+                    </Button>
+                  </TooltipTrigger>
+                  <TooltipContent side="right">Figure / section (F)</TooltipContent>
+                </Tooltip>
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <Button
+                      variant={tool === "comment" ? "secondary" : "ghost"}
+                      size="icon-sm"
+                      aria-label="Comment tool"
+                      onClick={() => setTool("comment")}
+                      className="h-9 w-9 rounded-xl"
+                    >
+                      <Icon icon={MessageCircle} size={16} />
+                    </Button>
+                  </TooltipTrigger>
+                  <TooltipContent side="right">Comment (C)</TooltipContent>
+                </Tooltip>
+
+                <span className="my-0.5 h-px w-7 bg-rule" aria-hidden="true" />
+
                 <Tooltip>
                   <TooltipTrigger asChild>
                     <Button
                       variant={paletteOpen ? "secondary" : "ghost"}
                       size="icon-sm"
-                      aria-label="Components"
-                      onClick={() => setPaletteOpen((open) => !open)}
-                      className="rounded-lg"
+                      aria-label="Architecture components"
+                      onClick={() => {
+                        setPaletteOpen((open) => !open)
+                        setInsertOpen(false)
+                      }}
+                      className="h-9 w-9 rounded-xl"
                     >
-                      <Icon icon={Boxes} />
+                      <Icon icon={Boxes} size={16} />
                     </Button>
                   </TooltipTrigger>
-                  <TooltipContent side="right">Components</TooltipContent>
+                  <TooltipContent side="right">Architecture components</TooltipContent>
                 </Tooltip>
                 <Tooltip>
                   <TooltipTrigger asChild>
@@ -527,9 +1038,9 @@ function CanvasInner({
                       size="icon-sm"
                       aria-label="Add container"
                       onClick={addGroupAtCenter}
-                      className="rounded-lg"
+                      className="h-9 w-9 rounded-xl"
                     >
-                      <Icon icon={Frame} />
+                      <Icon icon={Frame} size={16} />
                     </Button>
                   </TooltipTrigger>
                   <TooltipContent side="right">Add container</TooltipContent>
@@ -541,14 +1052,13 @@ function CanvasInner({
                       size="icon-sm"
                       aria-label="Auto-layout"
                       onClick={applyLayout}
-                      className="rounded-lg"
+                      className="h-9 w-9 rounded-xl"
                     >
-                      <Icon icon={LayoutGrid} />
+                      <Icon icon={LayoutGrid} size={16} />
                     </Button>
                   </TooltipTrigger>
                   <TooltipContent side="right">Auto-layout</TooltipContent>
                 </Tooltip>
-                <span className="mx-1 h-px bg-rule" aria-hidden="true" />
                 <Tooltip>
                   <TooltipTrigger asChild>
                     <Button
@@ -557,9 +1067,9 @@ function CanvasInner({
                       aria-label="Undo"
                       disabled={past.length === 0}
                       onClick={() => useGraphStore.getState().undo()}
-                      className="rounded-lg"
+                      className="h-9 w-9 rounded-xl"
                     >
-                      <Icon icon={Undo2} />
+                      <Icon icon={Undo2} size={16} />
                     </Button>
                   </TooltipTrigger>
                   <TooltipContent side="right">Undo</TooltipContent>
@@ -572,28 +1082,45 @@ function CanvasInner({
                       aria-label="Redo"
                       disabled={future.length === 0}
                       onClick={() => useGraphStore.getState().redo()}
-                      className="rounded-lg"
+                      className="h-9 w-9 rounded-xl"
                     >
-                      <Icon icon={Redo2} />
+                      <Icon icon={Redo2} size={16} />
                     </Button>
                   </TooltipTrigger>
                   <TooltipContent side="right">Redo</TooltipContent>
                 </Tooltip>
               </div>
-              {paletteOpen ? (
-                <div className="mt-4 h-[min(520px,calc(100vh-120px))] w-60 overflow-hidden rounded-xl border border-rule-strong bg-panel shadow-2xl">
-                  <Palette
-                    onAdd={(kind) => {
-                      addAtCenter(kind)
-                      setPaletteOpen(false)
-                    }}
-                  />
+
+              {tool !== "select" ? (
+                <div className="mt-4 rounded-lg border border-rule-strong bg-panel/95 px-3 py-2 text-[11px] text-graphite shadow-xl backdrop-blur">
+                  <span className="font-medium text-ink">{TOOL_LABELS[tool]}</span> —{" "}
+                  {CLICK_TOOLS.includes(tool)
+                    ? "click the canvas to place"
+                    : "drag on the canvas to draw"}{" "}
+                  · Esc to cancel
                 </div>
               ) : null}
             </div>
           </Panel>
         ) : null}
-        {graph.nodes.length === 0 && graph.groups.length === 0 ? (
+
+        {!compact && !readOnly && paletteOpen ? (
+          <Panel position="top-left" className="!m-0">
+            <div
+              data-editor-ui
+              className="mt-4 ml-[72px] h-[min(520px,calc(100vh-120px))] w-64 overflow-hidden rounded-xl border border-rule-strong bg-panel shadow-2xl"
+            >
+              <Palette
+                onAdd={(kind) => {
+                  addAtCenter(kind)
+                  setPaletteOpen(false)
+                }}
+              />
+            </div>
+          </Panel>
+        ) : null}
+
+        {overflowMark === 0 ? (
           <Panel position="top-center" className="!mt-28">
             <div className="flex max-w-sm flex-col items-center gap-1.5 rounded-xl border border-rule-strong bg-panel/90 px-5 py-4 text-center">
               <p className="text-[13px] leading-5 font-medium text-ink">
@@ -602,18 +1129,22 @@ function CanvasInner({
               <p className="text-[12px] leading-5 text-graphite">
                 {readOnly
                   ? "Nothing has been drawn on this diagram yet."
-                  : "Describe the product in AI chat on the right, or press + to place a component."}
+                  : "Describe the product in AI chat on the right, or press + to insert shapes, icons, figures and more."}
               </p>
             </div>
           </Panel>
         ) : null}
+
         {!compact ? (
           <Panel position="bottom-center" className="!mb-3">
-            <div className="flex items-center gap-1 rounded-xl border border-rule-strong bg-panel/95 p-1 shadow-xl backdrop-blur">
+            <div
+              data-editor-ui
+              className="flex items-center gap-1 rounded-xl border border-rule-strong bg-panel/95 p-1 shadow-xl backdrop-blur"
+            >
               <Button
                 variant="ghost"
                 size="sm"
-                onClick={onCopyLink}
+                onClick={handleCopy}
                 className="h-8 gap-2 rounded-lg px-3 text-[12px]"
               >
                 <Icon icon={Copy} size={14} />
@@ -623,6 +1154,47 @@ function CanvasInner({
           </Panel>
         ) : null}
       </ReactFlow>
+
+      {!compact && !readOnly ? (
+        <>
+          <InsertMenu
+            key={insertView}
+            open={insertOpen}
+            initialView={insertView}
+            onClose={() => {
+              setInsertOpen(false)
+              setInsertView("main")
+            }}
+            onOpenChat={() => onOpenChat?.()}
+            onPickTool={(nextTool: CanvasTool, options?: ToolOptions) => {
+              if (nextTool === "icon" && options?.icon) setPendingIcon(options.icon)
+              if (nextTool === "device" && options?.device) setPendingDevice(options.device)
+              setTool(nextTool)
+              setInsertOpen(false)
+            }}
+            onInsertCode={() =>
+              addAnnotationAtCenter("code", { text: "// code", language: "text" })
+            }
+            onInsertImage={(dataUrl, name) =>
+              addAnnotationAtCenter("image", {
+                src: dataUrl,
+                text: name,
+                size: { width: 320, height: 200 },
+              })
+            }
+          />
+          <IconPickerDialog
+            open={toolbarIconPickerOpen}
+            onOpenChange={setToolbarIconPickerOpen}
+            onSelect={(icon) => {
+              setPendingIcon(icon)
+              setTool("icon")
+            }}
+          />
+        </>
+      ) : null}
+
+      {draft ? <DraftPreview draft={draft} /> : null}
     </div>
   )
 
@@ -661,6 +1233,27 @@ function CanvasInner({
               </>
             ) : null}
 
+            {contextTarget?.kind === "annotation" && contextTarget.id ? (
+              <>
+                <ContextMenuItem
+                  onSelect={() =>
+                    useGraphStore.getState().duplicateAnnotation(contextTarget.id!)
+                  }
+                >
+                  Duplicate
+                </ContextMenuItem>
+                <ContextMenuSeparator />
+                <ContextMenuItem
+                  variant="destructive"
+                  onSelect={() =>
+                    useGraphStore.getState().removeAnnotation(contextTarget.id!)
+                  }
+                >
+                  Delete
+                </ContextMenuItem>
+              </>
+            ) : null}
+
             {contextTarget?.kind === "group" && contextTarget.id ? (
               <ContextMenuItem
                 variant="destructive"
@@ -681,8 +1274,16 @@ function CanvasInner({
 
             {contextTarget?.kind === "pane" ? (
               <>
+                <ContextMenuItem
+                  onSelect={() => {
+                    setInsertOpen(true)
+                    setPaletteOpen(false)
+                  }}
+                >
+                  Insert item
+                </ContextMenuItem>
                 <ContextMenuItem onSelect={() => setCommandOpen(true)}>
-                  Add component
+                  Add architecture component
                 </ContextMenuItem>
                 <ContextMenuItem onSelect={applyLayout}>Auto-layout</ContextMenuItem>
                 <ContextMenuSeparator />

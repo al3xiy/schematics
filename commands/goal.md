@@ -12,5 +12,7 @@ Operating rules:
 4. After each testing phase, evaluate the current state against the blueprint: check off what is done, identify what remains, and continue with the next gap.
 5. Keep iterating through build -> test -> evaluate -> fix cycles until everything stated in the blueprint is implemented and verified.
 6. Only stop when the blueprint is fully achieved, or when genuinely blocked by something outside your control. If blocked, document the blocker and the attempted options in `decisions.md`.
+7. Never use code comments in your generated code. Ensure there is no comments anywhere in the build. 
+8. Use playwright for end to end tests.
 
 If the user passed extra instructions, treat them as additional requirements: $ARGUMENTS

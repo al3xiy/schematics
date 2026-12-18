@@ -62,7 +62,11 @@ export function RightPanel({
       </TabsList>
 
       <TabsContent value="chat" className="min-h-0 flex-1 overflow-hidden">
-        <ChatPanel isAuthenticated={isAuthenticated} onRequireAuth={onRequireAuth} />
+        <ChatPanel
+          isAuthenticated={isAuthenticated}
+          onRequireAuth={onRequireAuth}
+          readOnly={readOnly}
+        />
       </TabsContent>
       <TabsContent value="properties" className="min-h-0 flex-1 overflow-hidden">
         <div className="h-full overflow-y-auto">

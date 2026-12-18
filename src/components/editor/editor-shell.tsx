@@ -3,10 +3,24 @@
 import dynamic from "next/dynamic"
 import { useRouter } from "next/navigation"
 import { useCallback, useEffect, useRef, useState } from "react"
-import { z } from "zod"
 import { toast } from "sonner"
 
-import { createDesign, togglePublic, updateDesign } from "@/app/actions/designs"
+import {
+  createDesign,
+  deleteDesign,
+  togglePublic,
+  updateDesign,
+} from "@/app/actions/designs"
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog"
 import { Button } from "@/components/ui/button"
 import {
   ResizableHandle,
@@ -22,7 +36,8 @@ import {
 } from "@/components/ui/sheet"
 import { Skeleton } from "@/components/ui/skeleton"
 import { useMediaQuery } from "@/hooks/use-media-query"
-import { Graph, ScaleTier, type Graph as GraphType, type ScaleTier as Tier } from "@/lib/graph/schema"
+import { emptyGraph, type Graph as GraphType, type ScaleTier as Tier } from "@/lib/graph/schema"
+import { ACTIVE_STYLE_KEY, type CustomStyleData } from "@/lib/styles/defaults"
 import { useGraphStore } from "@/stores/graph-store"
 import { DocumentPane } from "./document-pane"
 import { RightPanel, type RightTab } from "./right-panel"
@@ -41,15 +56,6 @@ const EditorCanvas = dynamic(
   },
 )
 
-const DRAFT_KEY = "schematics:draft"
-
-const draftSchema = z.object({
-  title: z.string().max(120),
-  scaleTier: ScaleTier,
-  graph: Graph,
-  savedAt: z.string().optional(),
-})
-
 export interface EditorShellProps {
   designId?: string
   initialTitle: string
@@ -61,8 +67,6 @@ export interface EditorShellProps {
   authorName: string
   initialIsPublic?: boolean
   viewer?: boolean
-  loadDraft?: boolean
-  persistGuestDraft?: boolean
 }
 
 function CanvasSkeleton() {
@@ -91,8 +95,6 @@ export function EditorShell({
   isAuthenticated,
   initialIsPublic = false,
   viewer = false,
-  loadDraft = false,
-  persistGuestDraft = false,
 }: EditorShellProps) {
   const router = useRouter()
   const compact = useMediaQuery("(max-width: 1023px)")
@@ -104,6 +106,7 @@ export function EditorShell({
   const [authPrompt, setAuthPrompt] = useState<"save" | "ai" | null>(null)
   const [panelSheet, setPanelSheet] = useState(false)
   const [savingExplicit, setSavingExplicit] = useState(false)
+  const [deleteOpen, setDeleteOpen] = useState(false)
 
   const initialized = useRef(false)
   const autosaveCount = useRef(0)
@@ -120,62 +123,106 @@ export function EditorShell({
     if (initialized.current) return
     initialized.current = true
 
-    let next = {
+    useGraphStore.getState().init({
       graph: initialGraph,
       title: initialTitle,
       scaleTier: initialTier,
-    }
-
-    if (loadDraft && typeof window !== "undefined") {
+    })
+    if (typeof window !== "undefined") {
       try {
-        const raw = window.localStorage.getItem(DRAFT_KEY)
-        if (raw) {
-          const parsed = draftSchema.safeParse(JSON.parse(raw))
-          if (parsed.success && parsed.data.graph.nodes.length + parsed.data.graph.groups.length > 0) {
-            next = {
-              graph: parsed.data.graph,
-              title: parsed.data.title,
-              scaleTier: parsed.data.scaleTier,
-            }
-          }
-        }
+        window.localStorage.removeItem("schematics:draft")
       } catch {
-        // An unreadable draft should not block the editor.
+        // Storage can be disabled; ignore.
       }
     }
-
-    useGraphStore.getState().init(next)
     setReady(true)
-  }, [initialGraph, initialTitle, initialTier, loadDraft])
+  }, [initialGraph, initialTitle, initialTier])
 
   useEffect(() => {
     if (!ready) return
     changeVersion.current += 1
   }, [graph, title, tier, ready])
 
-  // Guest draft: localStorage, debounced, validated on read.
+  // Apply the active custom style to the editor chrome/canvas variables.
   useEffect(() => {
-    if (!ready || !persistGuestDraft || isAuthenticated) return
-    const timer = setTimeout(() => {
-      if (typeof window === "undefined") return
-      try {
-        window.localStorage.setItem(
-          DRAFT_KEY,
-          JSON.stringify({
-            title,
-            scaleTier: tier,
-            graph,
-            savedAt: new Date().toISOString(),
-          }),
-        )
-      } catch {
-        // Storage can be full or disabled; the canvas still works.
+    const appliedKeys: string[] = []
+
+    const clear = () => {
+      for (const key of appliedKeys.splice(0)) {
+        document.documentElement.style.removeProperty(key)
       }
-    }, 300)
-    return () => clearTimeout(timer)
-  }, [graph, title, tier, ready, persistGuestDraft, isAuthenticated])
+    }
+
+    const apply = () => {
+      clear()
+      let style: CustomStyleData | null = null
+      try {
+        const raw = window.localStorage.getItem(ACTIVE_STYLE_KEY)
+        if (!raw) return
+        style = JSON.parse(raw) as CustomStyleData
+      } catch {
+        return
+      }
+      if (!style?.palette || !style.defaults || !style.typography) return
+      const root = document.documentElement
+      const variables: Record<string, string> = {
+        "--canvas": style.palette.background,
+        "--sheet": style.palette.surface,
+        "--panel": style.palette.surface,
+        "--elevated": style.palette.surface,
+        "--ink": style.palette.ink,
+        "--draft": style.palette.accent,
+        "--node-radius": `${style.defaults.nodeRadius}px`,
+        "--node-stroke": `${style.defaults.strokeWidth}px`,
+        "--edge-color": style.palette.edge,
+        "--node-shadow":
+          style.defaults.styleMode === "shadow"
+            ? "0 10px 24px rgba(0, 0, 0, 0.4)"
+            : style.defaults.styleMode === "outline"
+              ? `0 0 0 2px ${style.palette.accent}55`
+              : "0 1px 2px rgba(0, 0, 0, 0.28)",
+        "--editor-font": style.typography.fontFamily,
+      }
+      for (const [key, value] of Object.entries(variables)) {
+        root.style.setProperty(key, value)
+        appliedKeys.push(key)
+      }
+    }
+
+    apply()
+    window.addEventListener("schematics:style-changed", apply)
+    window.addEventListener("storage", apply)
+    return () => {
+      window.removeEventListener("schematics:style-changed", apply)
+      window.removeEventListener("storage", apply)
+      clear()
+    }
+  }, [])
 
   const registerAdd = useCallback(() => {}, [])
+
+  const handleDeleteFile = async () => {
+    if (!designId) {
+      useGraphStore.getState().init({
+        graph: emptyGraph(),
+        title: "Untitled File",
+        scaleTier: "prototype",
+      })
+      setDeleteOpen(false)
+      toast.success("File deleted")
+      router.replace("/design/new")
+      return
+    }
+    const result = await deleteDesign({ designId })
+    if (!result.ok) {
+      toast.error(result.error)
+      return
+    }
+    setDeleteOpen(false)
+    toast.success("Deleted")
+    router.push("/dashboard")
+    router.refresh()
+  }
 
   const handleTogglePublic = async (next: boolean) => {
     if (!designId) return false
@@ -190,16 +237,54 @@ export function EditorShell({
 
   const handleCopyLink = async () => {
     if (typeof window === "undefined") return
-    const url =
-      designId && isPublic
-        ? `${window.location.origin}/d/${designId}`
-        : window.location.href
-    try {
-      await navigator.clipboard.writeText(url)
-      toast.success("Link copied")
-    } catch {
-      toast.error("Couldn't copy the link.")
+    const baseUrl = (
+      process.env.NEXT_PUBLIC_APP_URL || window.location.origin
+    ).replace(/\/$/, "")
+    const copy = async (url: string) => {
+      try {
+        await navigator.clipboard.writeText(url)
+        toast.success("Link copied")
+      } catch {
+        toast.error("Couldn't copy the link.")
+      }
     }
+
+    if (!designId) {
+      if (!isAuthenticated) {
+        setAuthPrompt("save")
+        return
+      }
+      const state = useGraphStore.getState()
+      const created = await createDesign({
+        title: state.title || "Untitled File",
+        scaleTier: state.scaleTier,
+        graph: state.graph,
+      })
+      if (!created.ok) {
+        toast.error(created.error)
+        return
+      }
+      const shared = await togglePublic({ designId: created.data.id, isPublic: true })
+      if (!shared.ok) {
+        toast.error(shared.error)
+        return
+      }
+      state.markSaved()
+      setIsPublic(true)
+      router.replace(`/design/${created.data.id}`)
+      void copy(`${baseUrl}/d/${created.data.id}`)
+      return
+    }
+
+    if (!isPublic) {
+      const shared = await togglePublic({ designId, isPublic: true })
+      if (!shared.ok) {
+        toast.error(shared.error)
+        return
+      }
+      setIsPublic(true)
+    }
+    await copy(`${baseUrl}/d/${designId}`)
   }
 
   const handleExport = async () => {
@@ -272,9 +357,6 @@ export function EditorShell({
           return
         }
         state.markSaved()
-        if (typeof window !== "undefined") {
-          window.localStorage.removeItem(DRAFT_KEY)
-        }
         toast.success("Saved")
         router.push(`/design/${result.data.id}`)
       }
@@ -427,7 +509,7 @@ export function EditorShell({
 
   if (viewer) {
     return (
-      <div className="flex h-svh flex-col overflow-hidden bg-canvas">
+      <div className="editor-shell-root flex h-svh flex-col overflow-hidden bg-canvas">
         <TopBar
           viewer
           compact={compact}
@@ -506,7 +588,7 @@ export function EditorShell({
   }
 
   return (
-    <div className="flex h-svh flex-col overflow-hidden bg-canvas">
+    <div className="editor-shell-root flex h-svh flex-col overflow-hidden bg-canvas">
       <TopBar
         compact={compact}
         isAuthenticated={isAuthenticated}
@@ -520,6 +602,7 @@ export function EditorShell({
         onSave={handleSave}
         onTogglePublic={handleTogglePublic}
         onExport={handleExport}
+        onDeleteFile={() => setDeleteOpen(true)}
       />
 
       {compact ? (
@@ -599,6 +682,31 @@ export function EditorShell({
         onOpenChange={(open) => !open && setAuthPrompt(null)}
         reason={authPrompt ?? "ai"}
       />
+
+      <AlertDialog open={deleteOpen} onOpenChange={setDeleteOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Delete this file?</AlertDialogTitle>
+            <AlertDialogDescription>
+              {designId
+                ? `“${title}” and its saved revisions are removed permanently. The public link stops working.`
+                : "This removes everything on the current canvas and starts a new empty file."}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={(event) => {
+                event.preventDefault()
+                void handleDeleteFile()
+              }}
+              className="bg-alert text-white hover:bg-alert/90"
+            >
+              Delete file
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   )
 }

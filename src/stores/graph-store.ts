@@ -2,7 +2,13 @@
 
 import { create } from "zustand"
 
-import { createEdge, createGroup, createNode, emptyGraph } from "@/lib/graph/factory"
+import {
+  createAnnotation,
+  createEdge,
+  createGroup,
+  createNode,
+  emptyGraph,
+} from "@/lib/graph/factory"
 import { snap } from "@/lib/graph/flow-adapter"
 import { layoutGraph } from "@/lib/graph/layout"
 import {
@@ -13,6 +19,8 @@ import {
   NodeProps,
   EdgeProtocol,
   ScaleTier,
+  type AnnotationKind,
+  type GraphAnnotation,
 } from "@/lib/graph/schema"
 import type { Severity } from "@/lib/rules/types"
 
@@ -20,6 +28,7 @@ export type GraphSelection =
   | { type: "node"; id: string }
   | { type: "edge"; id: string }
   | { type: "group"; id: string }
+  | { type: "annotation"; id: string }
   | null
 
 export interface Highlight {
@@ -69,6 +78,18 @@ interface GraphState {
     patch: { protocol?: EdgeProtocol; async?: boolean; label?: string },
   ) => void
   connect: (source: string, target: string) => { ok: boolean; message?: string }
+  addAnnotation: (
+    kind: AnnotationKind,
+    position: { x: number; y: number },
+    overrides?: Partial<Omit<GraphAnnotation, "kind" | "position">>,
+  ) => string
+  updateAnnotation: (
+    id: string,
+    patch: Partial<Omit<GraphAnnotation, "id" | "kind">>,
+  ) => void
+  setAnnotationPosition: (id: string, position: { x: number; y: number }) => void
+  duplicateAnnotation: (id: string) => void
+  removeAnnotation: (id: string) => void
   duplicateNode: (id: string) => void
   removeNode: (id: string) => void
   removeEdge: (id: string) => void
@@ -111,7 +132,7 @@ function descendantGroups(groups: Graph["groups"], rootId: string): Set<string> 
 
 export const useGraphStore = create<GraphState>()((set, get) => ({
   graph: emptyGraph(),
-  title: "Untitled design",
+  title: "Untitled File",
   scaleTier: "prototype",
   dirty: false,
   selection: null,
@@ -119,7 +140,7 @@ export const useGraphStore = create<GraphState>()((set, get) => ({
   past: [],
   future: [],
 
-  init: ({ graph, title = "Untitled design", scaleTier = "prototype" }) =>
+  init: ({ graph, title = "Untitled File", scaleTier = "prototype" }) =>
     set({
       graph: { ...graph, document: graph.document ?? "" },
       title,
@@ -334,6 +355,85 @@ export const useGraphStore = create<GraphState>()((set, get) => ({
     return { ok: true }
   },
 
+  addAnnotation: (kind, position, overrides = {}) => {
+    const annotation = createAnnotation(kind, position, overrides)
+    set((state) =>
+      withHistory(state, {
+        ...state.graph,
+        annotations: [...(state.graph.annotations ?? []), annotation],
+      }),
+    )
+    set({ selection: { type: "annotation", id: annotation.id }, highlight: null })
+    return annotation.id
+  },
+
+  updateAnnotation: (id, patch) =>
+    set((state) =>
+      withHistory(state, {
+        ...state.graph,
+        annotations: (state.graph.annotations ?? []).map((annotation) =>
+          annotation.id === id ? { ...annotation, ...patch } : annotation,
+        ),
+      }),
+    ),
+
+  setAnnotationPosition: (id, position) =>
+    set((state) => ({
+      graph: {
+        ...state.graph,
+        annotations: (state.graph.annotations ?? []).map((annotation) =>
+          annotation.id === id
+            ? {
+                ...annotation,
+                position: { x: snap(position.x), y: snap(position.y) },
+              }
+            : annotation,
+        ),
+      },
+      dirty: true,
+    })),
+
+  duplicateAnnotation: (id) => {
+    const state = get()
+    const original = (state.graph.annotations ?? []).find(
+      (annotation) => annotation.id === id,
+    )
+    if (!original) return
+    const copy = createAnnotation(
+      original.kind,
+      { x: original.position.x + 24, y: original.position.y + 24 },
+      {
+        size: original.size,
+        points: original.points,
+        text: original.text,
+        color: original.color,
+        icon: original.icon,
+        src: original.src,
+        language: original.language,
+        device: original.device,
+        fontSize: original.fontSize,
+        strokeStyle: original.strokeStyle,
+      },
+    )
+    set((current) =>
+      withHistory(current, {
+        ...current.graph,
+        annotations: [...(current.graph.annotations ?? []), copy],
+      }),
+    )
+    set({ selection: { type: "annotation", id: copy.id }, highlight: null })
+  },
+
+  removeAnnotation: (id) =>
+    set((state) =>
+      withHistory(state, {
+        ...state.graph,
+        annotations: (state.graph.annotations ?? []).filter(
+          (annotation) => annotation.id !== id,
+        ),
+      }),
+    ),
+
   duplicateNode: (id) => {
     const state = get()
     const original = state.graph.nodes.find((node) => node.id === id)
@@ -398,6 +498,8 @@ export const useGraphStore = create<GraphState>()((set, get) => ({
     if (!selection) return
     if (selection.type === "edge") {
       get().removeEdge(selection.id)
+    } else if (selection.type === "annotation") {
+      get().removeAnnotation(selection.id)
     } else {
       get().removeNode(selection.id)
     }

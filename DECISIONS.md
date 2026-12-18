@@ -137,3 +137,99 @@ Assumptions and deviations made while building Schematics 0.0.1. Newest last.
   floating vertical toolbar plus a toggleable components popover; drag-and-drop
   and click-to-add from the palette still work. Document mode is an editable
   markdown pane; Both mode splits canvas and document.
+
+## 2026-12-17 — Prompt grounding, no app limits, drawing tools, settings
+
+- Generation prompts were tightened to follow Eraser's process (identify actors,
+  triggers, services, data stores and external APIs; group by boundary; connect
+  in flow order; check orphans/failure paths/loops) and strict grounding rules:
+  never invent monitoring, vector databases, caches, queues, gateways, OAuth,
+  replicas or other stack items unless the prompt names them or the described
+  flow requires them. Named stack items (Next.js, Neon/Postgres, Drizzle,
+  Better Auth, Groq, Zod, Vercel, Tavily/Exa/Serper, OpenStreetMap) are mapped
+  consistently; named agent-loop stages become loop nodes; ambiguous points go
+  in a separate `assumptions` list instead of being silently added. Tier
+  guidance only tunes props on existing components.
+- Groq occasionally returned malformed JSON (`json_validate_failed`); generation
+  now retries retryable structured-output failures up to 3 attempts with a
+  slightly lower temperature before surfacing an error.
+- Removed app-side limits: daily AI request enforcement, prompt-length caps,
+  node/group caps and graph-prompt caps were removed; AI requests are still
+  recorded in `ai_usage` for visibility. Added `/settings` showing the account
+  role, configured model, reference free-tier Groq limits from the provider's
+  docs, and today/recent request usage. `AI_DAILY_LIMIT` was removed from
+  `.env.example`.
+- Copy link now produces the public artifact viewer URL `/d/[id]`: for a saved
+  private design it enables public sharing first; for an unsaved design it saves
+  and shares it before copying and redirects the editor to `/design/[id]`.
+- Seeded `alexnjoroge102@gmail.com` as a `superuser` with a scrypt-hashed
+  password (Better Auth-compatible `salt:key` format) using
+  `scripts/seed-superuser.mjs` (`pnpm seed:superuser`). The plaintext password
+  is not stored in the repository. `getSessionUser` now exposes `role`.
+- Removed the canvas dot grid and landing-page column rules; the canvas is a
+  plain dark surface.
+- Added an additive freeform drawing layer to the graph:
+  `Graph.annotations` with shapes (rectangle, ellipse, diamond, cylinder,
+  hexagon, document, parallelogram), line, arrow, freehand, text, icon, section,
+  comment, code, image and device frames. The toolbar now mirrors Eraser's
+  select/shape/connector/draw/text/icon/figure/comment tools with keyboard
+  shortcuts; properties panel edits annotation text, colour, size, stroke and
+  device/image fields.
+- Added the Eraser-style insert (`+` / `/`) menu: AI Chat, Diagram as Code
+  (working serializer/parser in `src/lib/graph/dsl.ts`), Diagram Catalog (apply
+  templates), Shape, Icon (free Lucide dynamic icon picker using
+  `lucide-react/dynamic`), Device Frame, Figure, Code Block and Image (file to
+  data URL). Existing component palette and architecture graph remain available.
+- Annotations are preserved when AI edits the typed graph (AI returns nodes,
+  groups and edges; existing annotations and document are retained).
+
+## 2026-12-18 — Diagram Catalog, custom styles, Eraser dashboard, no templates
+
+- Removed the starter-template feature entirely (`src/lib/templates`,
+  `/templates`, landing template list, `?template=` loading and template tests).
+  The landing hero and new `/design/new?preset=<id>` route now use Diagram
+  Catalog / Diagram as Code presets.
+- Insert menu Diagram as Code now opens the Eraser submenu: Flow Chart, Cloud
+  Architecture, BPMN, Entity Relationship, Sequence, Freeform. Each option
+  builds a real example graph on the canvas (flowchart/ERD/sequence use the
+  annotation layer with a new additive `table` annotation kind for entity
+  tables; cloud architecture uses typed nodes/groups/edges). A secondary "Open
+  code editor" link keeps the DSL dialog available.
+- Diagram Catalog now shows Eraser-style categories (Data Model, Flow Diagram,
+  Architecture Diagram, Sequence Diagram examples) and items; selecting an item
+  applies a generated example. Builders live in `src/lib/diagrams/` and are
+  tested for schema validity (`presets.test.ts`).
+- Dashboard rebuilt as an Eraser-style layout: `AppSidebar` (Files, Custom
+  Styles, Settings — Models and AI Presets intentionally absent), All / Recents
+  / Private Files tabs, search, quick action cards, file table with Name,
+  Location, Created, Edited, Comments, Author and row actions, bottom New File
+  button. Existing duplicate/delete/public-link actions are preserved.
+- Added the Custom Styles feature matching the dropped-example reference:
+  `custom_styles` table (pushed with drizzle-kit), `/custom-styles` generator
+  with drag/drop/browse, paste-link and Start blank instead; client-side palette
+  extraction from image examples with sensible defaults; `/custom-styles/[id]`
+  editor for palette/typography/defaults; "Apply style in editor" stores the
+  active style in localStorage and EditorShell applies CSS variables for canvas,
+  panels, accent, node radius/stroke/shadow, edge colour and editor font.
+- Copy link/share links were verified end-to-end: creating/publishing a design
+  from the editor produces `/d/[id]`, which renders the saved diagram and
+  annotations read-only, supports Document/Both/Canvas and shows a read-only
+  chat placeholder. Share URLs use `NEXT_PUBLIC_APP_URL` when configured so
+  production links use the deployed Vercel origin. Viewer AI chat is read-only.
+
+## 2026-12-18 — New File cleanup, file menu, dashboard logo, remove RAG preset
+
+- `/design/new` previously restored an old `schematics:draft` (showing the old
+  RAG chatbot template) and showed a scale-tier/"users" selector. Draft restore
+  was removed and stale `schematics:draft` is cleared on mount, so New File is
+  always an empty "Untitled File" in Document, Canvas and Both views. The scale
+  tier selector/badge was removed from the top bar (internal tier defaults to
+  prototype).
+- The top bar file name is now a dropdown with Rename file and Delete file.
+  Delete file confirms and either deletes the saved design (via deleteDesign
+  and redirect to `/dashboard`) or resets an unsaved file to an empty canvas.
+- The Schematics logo in the editor and signed-in site header now links to
+  `/dashboard` instead of the landing page.
+- Removed the RAG chatbot architecture preset from the Diagram Catalog and
+  replaced the RAG chat example prompt; default new-file title is "Untitled
+  File".

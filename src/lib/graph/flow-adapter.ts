@@ -4,6 +4,7 @@ import type { Severity } from "@/lib/rules/types"
 import type {
   ElementColor,
   Graph,
+  GraphAnnotation,
   GraphEdge,
   GraphNode,
   GroupType,
@@ -31,9 +32,15 @@ export interface GroupNodeData extends Record<string, unknown> {
   color: ElementColor
 }
 
+export interface AnnotationNodeData extends Record<string, unknown> {
+  annotation: GraphAnnotation
+  selected?: boolean
+}
+
 export type ArchFlowNode = Node<ArchNodeData, "arch">
 export type GroupFlowNode = Node<GroupNodeData, "groupNode">
-export type FlowNode = ArchFlowNode | GroupFlowNode
+export type AnnotationFlowNode = Node<AnnotationNodeData, "annotation">
+export type FlowNode = ArchFlowNode | GroupFlowNode | AnnotationFlowNode
 export type FlowEdge = Edge<{ async: boolean; protocol: string }>
 
 export const snap = (value: number) => Math.round(value / GRID) * GRID
@@ -120,6 +127,31 @@ export function toFlow(
     }
   })
 
+  const annotationNodes: AnnotationFlowNode[] = (graph.annotations ?? []).map(
+    (annotation) => ({
+      id: annotation.id,
+      type: "annotation",
+      position: annotation.position,
+      data: { annotation },
+      style: {
+        width: Math.max(8, annotation.size.width),
+        height: Math.max(8, annotation.size.height),
+      },
+      draggable,
+      selectable: true,
+      connectable: false,
+      zIndex:
+        annotation.kind === "section"
+          ? -3
+          : annotation.kind === "line" ||
+              annotation.kind === "arrow" ||
+              annotation.kind === "freehand"
+            ? -1
+            : 1,
+      className: "annotation-flow-node",
+    }),
+  )
+
   const edges: FlowEdge[] = graph.edges.map((edge) => ({
     id: edge.id,
     source: edge.source,
@@ -145,7 +177,7 @@ export function toFlow(
     labelBgBorderRadius: 4,
   }))
 
-  return { nodes: [...groupNodes, ...nodeNodes], edges }
+  return { nodes: [...groupNodes, ...annotationNodes, ...nodeNodes], edges }
 }
 
 export function absoluteNodePosition(

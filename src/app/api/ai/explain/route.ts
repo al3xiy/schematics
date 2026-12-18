@@ -1,7 +1,7 @@
 import { z } from "zod"
 
 import { streamNodeExplanation, streamReviewExplanation } from "@/lib/ai/explain"
-import { consumeAiQuota, quotaMessage } from "@/lib/ai/quota"
+import { consumeAiQuota } from "@/lib/ai/quota"
 import { getSessionUser } from "@/lib/auth/server"
 import { Graph, ScaleTier } from "@/lib/graph/schema"
 
@@ -54,10 +54,7 @@ export async function POST(request: Request) {
     )
   }
 
-  const quota = await consumeAiQuota(user.id)
-  if (!quota.allowed) {
-    return Response.json({ error: quotaMessage(quota.limit) }, { status: 429 })
-  }
+  await consumeAiQuota(user.id)
 
   try {
     const data = parsed.data

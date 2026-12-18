@@ -1,14 +1,14 @@
 "use client"
 
-import { Background, BackgroundVariant, ReactFlow, ReactFlowProvider } from "@xyflow/react"
+import { ReactFlow, ReactFlowProvider } from "@xyflow/react"
 
 import { ArchNode } from "@/components/editor/arch-node"
 import { GroupNode } from "@/components/editor/group-node"
+import { buildHeroDiagram } from "@/lib/diagrams/presets"
 import { toFlow } from "@/lib/graph/flow-adapter"
-import { dailyResearchAgent } from "@/lib/templates/daily-research-agent"
 
 const nodeTypes = { arch: ArchNode, groupNode: GroupNode }
-const flow = toFlow(dailyResearchAgent, { readOnly: true })
+const flow = toFlow(buildHeroDiagram(), { readOnly: true })
 
 export function HeroDrawingInner() {
   return (
@@ -33,13 +33,6 @@ export function HeroDrawingInner() {
           proOptions={{ hideAttribution: true }}
           className="bg-canvas"
         >
-          <Background
-            id="dots"
-            variant={BackgroundVariant.Dots}
-            gap={24}
-            size={1}
-            color="#2c3037"
-          />
         </ReactFlow>
       </ReactFlowProvider>
     </div>

@@ -11,6 +11,7 @@ import { useGraphStore } from "@/stores/graph-store"
 interface ChatPanelProps {
   isAuthenticated: boolean
   onRequireAuth?: () => void
+  readOnly?: boolean
 }
 
 interface ChatMessage {
@@ -23,36 +24,36 @@ interface ChatMessage {
 
 const EXAMPLE_PROMPTS = [
   "Build a research agent on Next.js with an agent loop that searches the web, scrapes pages, analyses findings, drafts an email and sends it daily at 7am.",
-  "Design a RAG chatbot for a law firm on AWS with a vector database and an LLM gateway.",
+  "Design an event-driven order system on AWS with a Next.js frontend, Postgres, a queue and workers.",
 ]
 
 function newId() {
   return `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
 }
 
-export function ChatPanel({ isAuthenticated, onRequireAuth }: ChatPanelProps) {
+export function ChatPanel({ isAuthenticated, onRequireAuth, readOnly = false }: ChatPanelProps) {
   const title = useGraphStore((state) => state.title)
   const [messages, setMessages] = useState<ChatMessage[]>([])
   const [prompt, setPrompt] = useState("")
   const [thinking, setThinking] = useState(false)
-  const [quota, setQuota] = useState<{ used: number; limit: number } | null>(null)
+  const [quota, setQuota] = useState<{ used: number } | null>(null)
   const inputRef = useRef<HTMLTextAreaElement>(null)
   const scrollRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
-    if (!isAuthenticated) return
+    if (!isAuthenticated || readOnly) return
     let cancelled = false
     fetch("/api/ai/quota")
       .then((response) => (response.ok ? response.json() : null))
-      .then((data: { used?: number; limit?: number; authenticated?: boolean } | null) => {
+      .then((data: { used?: number; authenticated?: boolean } | null) => {
         if (cancelled || !data?.authenticated) return
-        setQuota({ used: data.used ?? 0, limit: data.limit ?? 30 })
+        setQuota({ used: data.used ?? 0 })
       })
       .catch(() => {})
     return () => {
       cancelled = true
     }
-  }, [isAuthenticated])
+  }, [isAuthenticated, readOnly])
 
   useEffect(() => {
     const focus = () => inputRef.current?.focus()
@@ -97,7 +98,8 @@ export function ChatPanel({ isAuthenticated, onRequireAuth }: ChatPanelProps) {
             graph?: unknown
             title?: string
             summary?: string
-            quota?: { used: number; limit: number }
+            assumptions?: string[]
+            quota?: { used: number }
             error?: string
           }
         | null
@@ -112,9 +114,17 @@ export function ChatPanel({ isAuthenticated, onRequireAuth }: ChatPanelProps) {
       }
 
       const nextTitle = data?.title?.trim() || state.title
+      const assumptions = (data?.assumptions ?? []).filter(Boolean)
       const summary = data?.summary?.trim() || ""
+      const detailParts = [summary]
+      if (assumptions.length > 0) {
+        detailParts.push(
+          `Assumptions: ${assumptions.join("; ")}`,
+        )
+      }
       const nextGraph = {
         ...parsed.data,
+        annotations: parsed.data.annotations ?? state.graph.annotations,
         document:
           parsed.data.document ??
           (wasEmpty || !state.graph.document
@@ -128,8 +138,8 @@ export function ChatPanel({ isAuthenticated, onRequireAuth }: ChatPanelProps) {
       store.setSelection(null)
       store.clearHighlight()
 
-      if (data?.quota) setQuota(data.quota)
-      else setQuota((current) => (current ? { ...current, used: current.used + 1 } : current))
+      if (data?.quota) setQuota({ used: data.quota.used })
+      else setQuota((current) => (current ? { used: current.used + 1 } : current))
 
       setMessages((current) => [
         ...current,
@@ -138,7 +148,7 @@ export function ChatPanel({ isAuthenticated, onRequireAuth }: ChatPanelProps) {
           role: "assistant",
           kind: wasEmpty ? "created" : "updated",
           content: `“${nextTitle}” ${wasEmpty ? "Created" : "Updated"}`,
-          detail: summary || undefined,
+          detail: detailParts.filter(Boolean).join(" ") || undefined,
         },
       ])
 
@@ -161,8 +171,6 @@ export function ChatPanel({ isAuthenticated, onRequireAuth }: ChatPanelProps) {
   }
 
   const used = quota?.used ?? 0
-  const limit = quota?.limit ?? 30
-  const percent = Math.min(100, Math.round((used / Math.max(1, limit)) * 100))
 
   return (
     <div className="flex h-full min-h-0 flex-col bg-panel">
@@ -177,7 +185,15 @@ export function ChatPanel({ isAuthenticated, onRequireAuth }: ChatPanelProps) {
       </div>
 
       <div ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto px-4 py-4">
-        {messages.length === 0 ? (
+        {readOnly ? (
+          <div className="flex h-full flex-col items-center justify-center gap-2 text-center">
+            <p className="text-[13px] font-medium text-ink">Read-only shared view</p>
+            <p className="max-w-[30ch] text-[12px] leading-5 text-graphite">
+              AI chat is available in the editor. This link shows the shared diagram
+              exactly as it was designed.
+            </p>
+          </div>
+        ) : messages.length === 0 ? (
           <div className="flex h-full flex-col justify-center gap-4">
             <div className="flex flex-col gap-1.5">
               <p className="text-[14px] leading-5 font-medium text-ink">
@@ -248,20 +264,17 @@ export function ChatPanel({ isAuthenticated, onRequireAuth }: ChatPanelProps) {
         )}
       </div>
 
+      {!readOnly ? (
       <div className="border-t border-rule px-4 pt-3 pb-4">
-        <div className="mb-3 flex flex-col gap-1.5">
-          <div className="h-1 w-full overflow-hidden rounded-full bg-elevated">
-            <div
-              className="h-full rounded-full bg-node-blue transition-[width] duration-300"
-              style={{ width: `${percent}%` }}
-            />
-          </div>
-          <div className="flex items-center justify-between gap-2 text-[11px] leading-4 text-graphite">
-            <span>
-              {isAuthenticated ? `${used} of ${limit} AI credits used today` : "Sign in to use AI chat"}
-            </span>
-            <span className="truncate">Resets at midnight UTC</span>
-          </div>
+        <div className="mb-3 flex items-center justify-between gap-2 text-[11px] leading-4 text-graphite">
+          <span>
+            {isAuthenticated
+              ? `${used} AI ${used === 1 ? "request" : "requests"} today · no app limit`
+              : "Sign in to use AI chat"}
+          </span>
+          <a href="/settings" className="truncate text-node-blue hover:underline">
+            Models & usage
+          </a>
         </div>
 
         <div className="rounded-xl border border-node-blue/70 bg-elevated p-2 focus-within:border-node-blue">
@@ -276,7 +289,6 @@ export function ChatPanel({ isAuthenticated, onRequireAuth }: ChatPanelProps) {
               }
             }}
             rows={3}
-            maxLength={4000}
             placeholder={
               "Ask for a diagram, a document, or a change to this file.\nPress / to add files."
             }
@@ -284,9 +296,7 @@ export function ChatPanel({ isAuthenticated, onRequireAuth }: ChatPanelProps) {
             className="w-full resize-none bg-transparent px-1.5 py-1 text-[13px] leading-5 text-ink placeholder:text-graphite focus:outline-none"
           />
           <div className="mt-1 flex items-center justify-between gap-2">
-            <span className="px-1 text-[11px] text-graphite">
-              {prompt.length > 0 ? `${prompt.length} / 4000` : "Architecture"}
-            </span>
+            <span className="px-1 text-[11px] text-graphite">Architecture</span>
             <button
               type="button"
               onClick={() => void submit()}
@@ -299,6 +309,7 @@ export function ChatPanel({ isAuthenticated, onRequireAuth }: ChatPanelProps) {
           </div>
         </div>
       </div>
+      ) : null}
     </div>
   )
 }

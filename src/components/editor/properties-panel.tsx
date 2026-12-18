@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect } from "react"
+import { useEffect, useState } from "react"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { useForm, type Resolver } from "react-hook-form"
 import { toast } from "sonner"
@@ -30,8 +30,10 @@ import { CATALOG, GROUP_CATALOG } from "@/lib/graph/catalog"
 import {
   EDGE_PROTOCOLS,
   ELEMENT_COLORS,
+  type AnnotationDevice,
   type EdgeProtocol,
   type ElementColor,
+  type GraphAnnotation,
   type GraphEdge,
   type GraphGroup,
   type GraphNode,
@@ -694,6 +696,248 @@ function GroupProperties({ group, readOnly }: { group: GraphGroup; readOnly: boo
   )
 }
 
+function AnnotationProperties({
+  annotation,
+  readOnly,
+}: {
+  annotation: GraphAnnotation
+  readOnly: boolean
+}) {
+  const [text, setText] = useState(annotation.text ?? "")
+  const [color, setColor] = useState<ElementColor | "auto">(
+    annotation.color ?? "auto",
+  )
+  const [width, setWidth] = useState(annotation.size.width)
+  const [height, setHeight] = useState(annotation.size.height)
+  const [src, setSrc] = useState(annotation.src ?? "")
+  const [device, setDevice] = useState<AnnotationDevice>(
+    annotation.device ?? "browser",
+  )
+  const [strokeStyle, setStrokeStyle] = useState<"solid" | "dashed" | "dotted">(
+    annotation.strokeStyle ?? "solid",
+  )
+  const [fontSize, setFontSize] = useState(annotation.fontSize ?? 16)
+
+  const supportsText = [
+    "text",
+    "section",
+    "comment",
+    "code",
+    "icon",
+    "table",
+    "rectangle",
+    "ellipse",
+    "diamond",
+    "cylinder",
+    "hexagon",
+    "document",
+    "parallelogram",
+  ].includes(annotation.kind)
+  const supportsStroke = [
+    "line",
+    "arrow",
+    "freehand",
+    "section",
+    "rectangle",
+    "ellipse",
+    "diamond",
+    "cylinder",
+    "hexagon",
+    "document",
+    "parallelogram",
+  ].includes(annotation.kind)
+
+  const apply = () => {
+    useGraphStore.getState().updateAnnotation(annotation.id, {
+      text: text || undefined,
+      color: color === "auto" ? undefined : color,
+      size: { width: snap(Math.max(16, width)), height: snap(Math.max(16, height)) },
+      src: annotation.kind === "image" ? src || undefined : annotation.src,
+      device: annotation.kind === "device" ? device : annotation.device,
+      strokeStyle: supportsStroke ? strokeStyle : annotation.strokeStyle,
+      fontSize: annotation.kind === "text" ? fontSize : annotation.fontSize,
+    })
+    toast.success("Drawing saved")
+  }
+
+  return (
+    <div className="flex flex-col gap-5 p-4">
+      <div className="flex items-center justify-between gap-3">
+        <div className="flex flex-col gap-1">
+          <span className="caption">Drawing</span>
+          <span className="ui-small text-ink capitalize">{annotation.kind}</span>
+        </div>
+        <Badge variant="outline" className="capitalize">
+          {annotation.kind}
+        </Badge>
+      </div>
+
+      {supportsText ? (
+        <div className="flex flex-col gap-1.5">
+          <label htmlFor="annotation-text" className="ui-small text-ink">
+            {annotation.kind === "comment"
+              ? "Comment"
+              : annotation.kind === "section"
+                ? "Label"
+                : annotation.kind === "code"
+                  ? "Code"
+                  : "Text"}
+          </label>
+          <Textarea
+            id="annotation-text"
+            value={text}
+            onChange={(event) => setText(event.target.value)}
+            rows={annotation.kind === "code" ? 8 : 3}
+            disabled={readOnly}
+            placeholder={
+              annotation.kind === "code" ? "// code" : "Type a label or note"
+            }
+          />
+        </div>
+      ) : null}
+
+      {annotation.kind === "image" ? (
+        <div className="flex flex-col gap-1.5">
+          <label htmlFor="annotation-src" className="ui-small text-ink">
+            Image URL
+          </label>
+          <Input
+            id="annotation-src"
+            value={src}
+            onChange={(event) => setSrc(event.target.value)}
+            disabled={readOnly}
+            placeholder="https://… or data URL"
+          />
+        </div>
+      ) : null}
+
+      {annotation.kind === "device" ? (
+        <div className="flex flex-col gap-1.5">
+          <label htmlFor="annotation-device" className="ui-small text-ink">
+            Device
+          </label>
+          <Select
+            value={device}
+            onValueChange={(value) => setDevice(value as AnnotationDevice)}
+            disabled={readOnly}
+          >
+            <SelectTrigger id="annotation-device" className="w-full">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="browser">Browser</SelectItem>
+              <SelectItem value="phone">Phone</SelectItem>
+              <SelectItem value="tablet">Tablet</SelectItem>
+            </SelectContent>
+          </Select>
+        </div>
+      ) : null}
+
+      <div className="grid grid-cols-2 gap-3">
+        <div className="flex flex-col gap-1.5">
+          <label htmlFor="annotation-width" className="ui-small text-ink">
+            Width
+          </label>
+          <Input
+            id="annotation-width"
+            type="number"
+            step={16}
+            min={16}
+            value={width}
+            onChange={(event) => setWidth(Number(event.target.value) || 16)}
+            disabled={readOnly}
+          />
+        </div>
+        <div className="flex flex-col gap-1.5">
+          <label htmlFor="annotation-height" className="ui-small text-ink">
+            Height
+          </label>
+          <Input
+            id="annotation-height"
+            type="number"
+            step={16}
+            min={16}
+            value={height}
+            onChange={(event) => setHeight(Number(event.target.value) || 16)}
+            disabled={readOnly}
+          />
+        </div>
+      </div>
+
+      <div className="grid grid-cols-2 gap-3">
+        <div className="flex flex-col gap-1.5">
+          <label htmlFor="annotation-color" className="ui-small text-ink">
+            Colour
+          </label>
+          <Select
+            value={color}
+            onValueChange={(value) => setColor(value as ElementColor | "auto")}
+            disabled={readOnly}
+          >
+            <SelectTrigger id="annotation-color" className="w-full">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="auto">White</SelectItem>
+              {ELEMENT_COLORS.map((item) => (
+                <SelectItem key={item} value={item}>
+                  {item}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+        {supportsStroke ? (
+          <div className="flex flex-col gap-1.5">
+            <label htmlFor="annotation-stroke" className="ui-small text-ink">
+              Line style
+            </label>
+            <Select
+              value={strokeStyle}
+              onValueChange={(value) =>
+                setStrokeStyle(value as "solid" | "dashed" | "dotted")
+              }
+              disabled={readOnly}
+            >
+              <SelectTrigger id="annotation-stroke" className="w-full">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="solid">Solid</SelectItem>
+                <SelectItem value="dashed">Dashed</SelectItem>
+                <SelectItem value="dotted">Dotted</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+        ) : null}
+      </div>
+
+      {annotation.kind === "text" ? (
+        <div className="flex flex-col gap-1.5">
+          <label htmlFor="annotation-font" className="ui-small text-ink">
+            Font size
+          </label>
+          <Input
+            id="annotation-font"
+            type="number"
+            min={8}
+            max={120}
+            value={fontSize}
+            onChange={(event) => setFontSize(Number(event.target.value) || 16)}
+            disabled={readOnly}
+          />
+        </div>
+      ) : null}
+
+      {!readOnly ? (
+        <Button type="button" size="sm" onClick={apply} className="mt-1">
+          Apply changes
+        </Button>
+      ) : null}
+    </div>
+  )
+}
+
 export function PropertiesPanel({ readOnly = false }: { readOnly?: boolean }) {
   const selection = useGraphStore((state) => state.selection)
   const graph = useGraphStore((state) => state.graph)
@@ -722,6 +966,21 @@ export function PropertiesPanel({ readOnly = false }: { readOnly?: boolean }) {
   if (selection.type === "group") {
     const group = graph.groups.find((candidate) => candidate.id === selection.id)
     if (group) return <GroupProperties group={group} readOnly={readOnly} />
+  }
+
+  if (selection.type === "annotation") {
+    const annotation = (graph.annotations ?? []).find(
+      (candidate) => candidate.id === selection.id,
+    )
+    if (annotation) {
+      return (
+        <AnnotationProperties
+          key={annotation.id}
+          annotation={annotation}
+          readOnly={readOnly}
+        />
+      )
+    }
   }
 
   return (
