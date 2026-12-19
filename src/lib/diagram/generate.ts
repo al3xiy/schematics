@@ -23,6 +23,7 @@ import {
 import {
   DiagramSchema,
   DiagramType,
+  diagramWarnings,
   formatDiagramIssues,
   type Diagram,
 } from "./schema"
@@ -110,19 +111,75 @@ export class DiagramGenerationError extends Error {
   }
 }
 
-function fallbackClassification(prompt: string, currentType?: DiagramType): Classification {
-  if (currentType) return { type: currentType, reason: "Keeping current diagram type" }
+const TECHNOLOGY_HINTS = [
+  "next.js",
+  "nextjs",
+  "python",
+  "fastapi",
+  "r2",
+  "better auth",
+  "postgres",
+  "postgresql",
+  "redis",
+  "docker",
+  "kubernetes",
+  "aws",
+  "vercel",
+  "cloudflare",
+]
+
+/**
+ * Deterministic keyword guard for the classifier. Explicit diagram names win,
+ * then system-design language and technology lists, then process-flow wording.
+ */
+export function classifyByRules(
+  prompt: string,
+  currentType?: DiagramType,
+): Classification | null {
   const lower = prompt.toLowerCase()
-  if (/\b(sequence|who calls whom|over time)\b/.test(lower)) {
-    return { type: "sequence", reason: "Keyword match for sequence" }
+  const namesExplicitType =
+    /\b(flow\s*chart|flowchart|sequence diagram|entity relationship|erd|system design|architecture)\b/.test(
+      lower,
+    )
+  if (currentType && !namesExplicitType) {
+    return { type: currentType, reason: "Keeping current diagram type" }
   }
-  if (/\b(erd|entities|schema|tables)\b/.test(lower)) {
-    return { type: "erd", reason: "Keyword match for entity schema" }
+  if (/\b(flow\s*chart|flowchart)\b/.test(lower)) {
+    return { type: "flowchart", reason: "Explicitly asked for flow chart" }
   }
-  if (/\b(components|services|infrastructure|deployed|architecture)\b/.test(lower)) {
-    return { type: "architecture", reason: "Keyword match for architecture" }
+  if (/\b(sequence diagram|who calls whom|api calls over time)\b/.test(lower)) {
+    return { type: "sequence", reason: "Explicitly asked for sequence" }
   }
-  return { type: "flowchart", reason: "Default diagram type" }
+  if (/\b(erd|entity relationship|entities|schema|tables)\b/.test(lower)) {
+    return { type: "erd", reason: "Explicitly asked for entity schema" }
+  }
+  if (
+    /\b(system design|architecture|how is .+ built|components|services|infrastructure|deployment|tech stack)\b/.test(
+      lower,
+    )
+  ) {
+    return { type: "architecture", reason: "System design or architecture language" }
+  }
+  const techCount = TECHNOLOGY_HINTS.filter((hint) => lower.includes(hint)).length
+  if (techCount >= 2) {
+    return {
+      type: "architecture",
+      reason: "Technology stack listed without flow chart",
+    }
+  }
+  if (/\b(flow|process|steps|what happens when)\b/.test(lower)) {
+    return { type: "flowchart", reason: "Process or flow language" }
+  }
+  return null
+}
+
+function fallbackClassification(prompt: string, currentType?: DiagramType): Classification {
+  return (
+    classifyByRules(prompt, currentType) ?? {
+      type: "flowchart",
+      reason: "Default diagram type",
+    }
+  )
 }
 
 export async function classifyDiagram(
@@ -130,6 +187,9 @@ export async function classifyDiagram(
   model: DiagramModel = defaultModel,
   currentType?: DiagramType,
 ): Promise<Classification> {
+  const ruled = classifyByRules(prompt, currentType)
+  if (ruled) return ruled
+
   const input = {
     system: CLASSIFY_SYSTEM_PROMPT,
     prompt: buildClassifyUserPrompt(prompt, currentType),
@@ -243,6 +303,7 @@ export interface GeneratedDiagramResult {
   title: string
   summary: string
   assumptions: string[]
+  warnings: string[]
   repairAttempted: boolean
 }
 
@@ -304,6 +365,7 @@ export async function generateDiagram(
     title: diagram.title.slice(0, 120),
     summary: diagramSummary(diagram),
     assumptions: diagram.assumptions,
+    warnings: diagramWarnings(diagram),
     repairAttempted,
   }
 }

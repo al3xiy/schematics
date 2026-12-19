@@ -11,13 +11,36 @@ import {
 
 import type { DiagramLayout } from "./layout"
 import type {
+  Breakdown,
   Diagram,
   DiagramEdge,
   DiagramGroup,
   DiagramNode,
   DiagramNodeKind,
   DiagramType,
+  Tier,
 } from "./schema"
+
+export const ARCHITECTURE_FRAME_ID = "__architecture_frame"
+export const ARCHITECTURE_BREAKDOWN_ID = "__architecture_breakdown"
+
+const GROUP_COLOR_FOR_TIER: Record<Tier, ElementColor> = {
+  client: "white",
+  frontend: "blue",
+  backend: "purple",
+  data: "green",
+  external: "orange",
+}
+
+function normaliseIcon(icon: string | undefined) {
+  if (!icon) return undefined
+  if (/^(lucide|brand):[a-z0-9-]+$/.test(icon)) return icon
+  const slug = icon
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9-]/g, "-")
+  return slug ? `lucide:${slug}` : undefined
+}
 
 const COLOR_FOR_KIND: Record<DiagramNodeKind, ElementColor> = {
   start: "green",
@@ -41,8 +64,32 @@ function edgeId(from: string, to: string, index: number) {
  * Positions and edge routes come from ELK; the model never supplies them.
  */
 export function diagramToGraph(diagram: Diagram, layout: DiagramLayout): Graph {
+  const isArchitecture = diagram.type === "architecture"
+  const frameGroup = isArchitecture && layout.frame
+    ? {
+        id: ARCHITECTURE_FRAME_ID,
+        type: "container" as const,
+        label: (diagram.title || "System design").slice(0, 60),
+        position: {
+          x: round(layout.frame.x),
+          y: round(layout.frame.y),
+        },
+        size: {
+          width: round(layout.frame.width),
+          height: round(layout.frame.height),
+        },
+        color: "white" as const,
+        role: "frame" as const,
+      }
+    : null
+
   const nodes: GraphNode[] = diagram.nodes.map((node) => {
     const box = layout.nodes[node.id]
+    const parentId = isArchitecture
+      ? node.kind === "actor"
+        ? ARCHITECTURE_FRAME_ID
+        : node.group
+      : node.group
     return {
       id: node.id,
       kind: node.kind,
@@ -53,7 +100,7 @@ export function diagramToGraph(diagram: Diagram, layout: DiagramLayout): Graph {
         x: round(box?.x ?? 0),
         y: round(box?.y ?? 0),
       },
-      ...(node.group ? { parentId: node.group } : {}),
+      ...(parentId ? { parentId } : {}),
       color: COLOR_FOR_KIND[node.kind],
       props: { replicas: 1 },
     }
@@ -73,8 +120,13 @@ export function diagramToGraph(diagram: Diagram, layout: DiagramLayout): Graph {
         width: round(box?.width ?? 320),
         height: round(box?.height ?? 192),
       },
-      ...(group.parent ? { parentId: group.parent } : {}),
-      color: "white",
+      ...(isArchitecture
+        ? { parentId: ARCHITECTURE_FRAME_ID, role: "tier" as const }
+        : group.parent
+          ? { parentId: group.parent }
+          : {}),
+      ...(group.tier ? { tier: group.tier } : {}),
+      color: group.tier ? GROUP_COLOR_FOR_TIER[group.tier] : "white",
     }
   })
 
@@ -99,11 +151,34 @@ export function diagramToGraph(diagram: Diagram, layout: DiagramLayout): Graph {
     }
   })
 
+  const annotations: Graph["annotations"] =
+    isArchitecture && diagram.breakdown && layout.breakdown
+      ? [
+          {
+            id: ARCHITECTURE_BREAKDOWN_ID,
+            kind: "breakdown",
+            position: {
+              x: round(layout.breakdown.x),
+              y: round(layout.breakdown.y),
+            },
+            size: {
+              width: round(layout.breakdown.width),
+              height: round(layout.breakdown.height),
+            },
+            text: diagram.breakdown.title,
+            steps: diagram.breakdown.steps,
+            color: "white",
+            fontSize: 12,
+          },
+        ]
+      : undefined
+
   return {
     schemaVersion: SCHEMA_VERSION,
     nodes,
-    groups,
+    groups: frameGroup ? [frameGroup, ...groups] : groups,
     edges,
+    ...(annotations ? { annotations } : {}),
     diagram: {
       type: diagram.type,
       direction: diagram.direction,
@@ -180,24 +255,32 @@ export function graphToDiagram(graph: Graph, title = "Untitled diagram"): Diagra
   const nodeIdMap = new Map<string, string>()
   const groupIdMap = new Map<string, string>()
 
-  for (const group of graph.groups) {
-    groupIdMap.set(group.id, sanitiseId(group.id, "group", usedGroupIds))
-  }
   for (const node of graph.nodes) {
     nodeIdMap.set(node.id, sanitiseId(node.id, "node", usedNodeIds))
   }
 
-  const groups: DiagramGroup[] = graph.groups.map((group) => {
-    const parent = validParentOf(group)
+  const frameGroup = graph.groups.find((group) => group.role === "frame")
+  const contentGroups = graph.groups.filter((group) => group.role !== "frame")
+  for (const group of contentGroups) {
+    groupIdMap.set(group.id, sanitiseId(group.id, "group", usedGroupIds))
+  }
+
+  const groups: DiagramGroup[] = contentGroups.map((group) => {
+    const rawParent = validParentOf(group)
+    const parent =
+      rawParent && rawParent !== frameGroup?.id ? groupIdMap.get(rawParent) : undefined
     return {
       id: groupIdMap.get(group.id)!,
       label: (group.label || "Container").slice(0, 40),
-      ...(parent ? { parent: groupIdMap.get(parent)! } : {}),
+      ...(group.tier ? { tier: group.tier } : {}),
+      ...(parent ? { parent } : {}),
     }
   })
 
   const nodes: DiagramNode[] = graph.nodes.map((node) => {
-    const group = validGroupOf(node)
+    const rawGroup = validGroupOf(node)
+    const group =
+      rawGroup && rawGroup !== frameGroup?.id ? groupIdMap.get(rawGroup) : undefined
     const kind = legacyKind(node.kind)
     const detail = node.detail ?? node.props.technology
     return {
@@ -207,8 +290,8 @@ export function graphToDiagram(graph: Graph, title = "Untitled diagram"): Diagra
         ? { detail: detail.slice(0, 60) }
         : {}),
       kind,
-      ...(node.icon ? { icon: node.icon.slice(0, 80) } : {}),
-      ...(group ? { group: groupIdMap.get(group)! } : {}),
+      ...(normaliseIcon(node.icon) ? { icon: normaliseIcon(node.icon)! } : {}),
+      ...(group && kind !== "actor" ? { group } : {}),
     }
   })
 
@@ -230,8 +313,23 @@ export function graphToDiagram(graph: Graph, title = "Untitled diagram"): Diagra
   }
 
   const allFlow = graph.nodes.every((node) => isFlowNodeKind(node.kind))
+  const hasTierGroups = graph.groups.some(
+    (group) => group.role === "tier" || Boolean(group.tier),
+  )
   const type: DiagramType =
-    graph.diagram?.type ?? (allFlow ? "flowchart" : "architecture")
+    graph.diagram?.type ??
+    (hasTierGroups ? "architecture" : allFlow ? "flowchart" : "architecture")
+
+  const breakdownAnnotation = (graph.annotations ?? []).find(
+    (annotation) => annotation.kind === "breakdown",
+  )
+  const breakdown: Breakdown | undefined =
+    breakdownAnnotation && breakdownAnnotation.steps && breakdownAnnotation.steps.length > 0
+      ? {
+          title: (breakdownAnnotation.text || "Flow").slice(0, 40),
+          steps: breakdownAnnotation.steps.slice(0, 7),
+        }
+      : undefined
 
   return {
     type,
@@ -240,6 +338,7 @@ export function graphToDiagram(graph: Graph, title = "Untitled diagram"): Diagra
     groups,
     nodes,
     edges,
+    ...(breakdown ? { breakdown } : {}),
     assumptions: (graph.diagram?.assumptions ?? []).slice(0, 5),
   }
 }

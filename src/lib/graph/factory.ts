@@ -84,6 +84,7 @@ export const ANNOTATION_DEFAULT_SIZE: Record<AnnotationKind, { width: number; he
   image: { width: 224, height: 144 },
   device: { width: 192, height: 128 },
   table: { width: 208, height: 128 },
+  breakdown: { width: 480, height: 84 },
 }
 
 export function createAnnotation(

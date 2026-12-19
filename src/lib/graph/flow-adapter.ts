@@ -1,7 +1,7 @@
 import { MarkerType, type Edge, type Node } from "@xyflow/react"
 
 import type { Severity } from "@/lib/rules/types"
-import { sizeForDiagramNode } from "@/lib/diagram/sizing"
+import { sizeForGraphNode } from "@/lib/diagram/sizing"
 import {
   isFlowNodeKind,
   type AnnotationPoint,
@@ -34,12 +34,16 @@ export interface ArchNodeData extends Record<string, unknown> {
   color: ElementColor
   props: NodeProps
   highlight: Severity | null
+  tier?: string
+  architecture?: boolean
 }
 
 export interface GroupNodeData extends Record<string, unknown> {
   type: GroupType
   label: string
   color: ElementColor
+  tier?: string
+  frame?: boolean
 }
 
 export interface AnnotationNodeData extends Record<string, unknown> {
@@ -110,6 +114,8 @@ export function toFlow(
         type: group.type,
         label: group.label,
         color: group.color ?? GROUP_DEFAULT_COLOR,
+        tier: group.tier,
+        frame: group.role === "frame",
       },
       parentId: parent?.id,
       style: { width: group.size.width, height: group.size.height },
@@ -121,6 +127,11 @@ export function toFlow(
     }
   })
 
+  const isArchitecture = graph.diagram?.type === "architecture"
+  const nodeTier = (node: GraphNode) => {
+    const group = node.parentId ? groupMap.get(node.parentId) : undefined
+    return group?.tier
+  }
   const nodeNodes: (ArchFlowNode | DiagramFlowNode)[] = graph.nodes.map((node) => {
     const parent =
       node.parentId && groupMap.has(node.parentId)
@@ -138,9 +149,11 @@ export function toFlow(
       color: nodeColor(node),
       props: node.props,
       highlight: highlighted.has(node.id) ? (highlight?.severity ?? null) : null,
+      tier: nodeTier(node),
+      architecture: isArchitecture,
     }
     if (isFlowNodeKind(node.kind)) {
-      const size = sizeForDiagramNode(node.kind, node.label, node.detail)
+      const size = sizeForGraphNode(node, graph.diagram?.type)
       return {
         id: node.id,
         type: "diagram",
@@ -174,18 +187,23 @@ export function toFlow(
         width: Math.max(8, annotation.size.width),
         height: Math.max(8, annotation.size.height),
       },
-      draggable,
+      draggable: annotation.kind === "breakdown" ? false : draggable,
       selectable: true,
       connectable: false,
       zIndex:
-        annotation.kind === "section"
-          ? -3
-          : annotation.kind === "line" ||
-              annotation.kind === "arrow" ||
-              annotation.kind === "freehand"
-            ? -1
-            : 1,
-      className: "annotation-flow-node",
+        annotation.kind === "breakdown"
+          ? 2
+          : annotation.kind === "section"
+            ? -3
+            : annotation.kind === "line" ||
+                annotation.kind === "arrow" ||
+                annotation.kind === "freehand"
+              ? -1
+              : 1,
+      className:
+        annotation.kind === "breakdown"
+          ? "annotation-flow-node annotation-breakdown-flow"
+          : "annotation-flow-node",
     }),
   )
 
@@ -204,9 +222,9 @@ export function toFlow(
           ? "2 4"
           : undefined
       : edge.async
-        ? "5 4"
+        ? "6 4"
         : edge.strokeStyle === "dashed"
-          ? "5 4"
+          ? "6 4"
           : edge.strokeStyle === "dotted"
             ? "2 4"
             : undefined
@@ -238,7 +256,7 @@ export function toFlow(
       style: {
         ...(dash ? { strokeDasharray: dash } : {}),
         ...(freeform ? { stroke: color, strokeWidth: 1.5 } : {}),
-        ...(hasDiagramRoute && edge.async ? { strokeDasharray: "5 4" } : {}),
+        ...(hasDiagramRoute && edge.async ? { strokeDasharray: "6 4" } : {}),
       },
       ...(hasDiagramRoute
         ? {}

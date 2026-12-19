@@ -52,6 +52,7 @@ export async function POST(request: Request) {
       title: result.title,
       summary: result.summary,
       assumptions: result.assumptions,
+      warnings: result.warnings,
       quota: { used: quota.count },
     })
   } catch (error) {

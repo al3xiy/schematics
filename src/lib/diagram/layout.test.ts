@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest"
 
 import { layoutDiagram } from "./layout"
 import { DiagramSchema } from "./schema"
-import { encryptionDiagram } from "./test-fixtures"
+import { architectureDiagram, encryptionDiagram } from "./test-fixtures"
 
 function boxesOverlap(
   a: { x: number; y: number; width: number; height: number },
@@ -21,26 +21,22 @@ function segmentIntersectsBox(
   b: { x: number; y: number },
   box: { x: number; y: number; width: number; height: number },
 ) {
-  // Inset by 1px so a segment touching a node boundary is allowed.
   const minX = box.x + 1
   const maxX = box.x + box.width - 1
   const minY = box.y + 1
   const maxY = box.y + box.height - 1
   if (Math.abs(a.x - b.x) < 0.01) {
-    // Vertical segment.
     if (a.x <= minX || a.x >= maxX) return false
     const y1 = Math.min(a.y, b.y)
     const y2 = Math.max(a.y, b.y)
     return y2 > minY && y1 < maxY
   }
   if (Math.abs(a.y - b.y) < 0.01) {
-    // Horizontal segment.
     if (a.y <= minY || a.y >= maxY) return false
     const x1 = Math.min(a.x, b.x)
     const x2 = Math.max(a.x, b.x)
     return x2 > minX && x1 < maxX
   }
-  // Diagonal fallback: sample points.
   for (let step = 1; step < 20; step += 1) {
     const t = step / 20
     const x = a.x + (b.x - a.x) * t
@@ -51,17 +47,17 @@ function segmentIntersectsBox(
 }
 
 describe("layoutDiagram", () => {
-  it("lays out the acceptance flowchart without overlaps or clipped nodes", async () => {
+  it("lays out the acceptance flowchart in a serpentine grid without crossings", async () => {
     const diagram = DiagramSchema.parse(encryptionDiagram)
     const layout = await layoutDiagram(diagram)
+    expect(layout.mode).toBe("serpentine")
 
     const boxes = diagram.nodes.map((node) => {
       const box = layout.nodes[node.id]
       expect(box).toBeDefined()
       expect(box.x).toBeGreaterThanOrEqual(0)
       expect(box.y).toBeGreaterThanOrEqual(0)
-      expect(box.width).toBeGreaterThan(0)
-      expect(box.height).toBeGreaterThan(0)
+      expect([140, 180, 220]).toContain(box.width)
       return { id: node.id, ...box }
     })
 
@@ -73,6 +69,11 @@ describe("layoutDiagram", () => {
         ).toBe(false)
       }
     }
+
+    // Row 0 runs left to right and row 1 runs right to left.
+    expect(layout.nodes.sender_opens.y).toBeLessThan(layout.nodes.store_ciphertext.y)
+    expect(layout.nodes.sender_opens.x).toBeLessThan(layout.nodes.sign_in.x)
+    expect(layout.nodes.store_ciphertext.x).toBeGreaterThan(layout.nodes.generate_link.x)
 
     expect(layout.width).toBeGreaterThanOrEqual(
       Math.max(...boxes.map((box) => box.x + box.width)) - 1,
@@ -96,50 +97,77 @@ describe("layoutDiagram", () => {
     })
   })
 
-  it("lays out grouped diagrams with absolute nested positions and sizes", async () => {
+  it("lays out the system design as tier columns inside a frame with a breakdown", async () => {
+    const diagram = DiagramSchema.parse(architectureDiagram)
+    const layout = await layoutDiagram(diagram)
+    expect(layout.mode).toBe("architecture")
+    expect(layout.frame).toBeDefined()
+    expect(layout.breakdown).toBeDefined()
+
+    const frame = layout.frame!
+    const breakdown = layout.breakdown!
+    expect(breakdown.x).toBeGreaterThan(frame.x)
+    expect(breakdown.y).toBeGreaterThan(frame.y)
+    expect(breakdown.x + breakdown.width).toBeLessThanOrEqual(frame.x + frame.width + 0.5)
+    expect(breakdown.y + breakdown.height).toBeLessThanOrEqual(frame.y + frame.height + 0.5)
+
+    const frontend = layout.groups.frontend
+    const backend = layout.groups.backend
+    const data = layout.groups.data
+    expect(frontend).toBeDefined()
+    expect(backend).toBeDefined()
+    expect(data).toBeDefined()
+    expect(frontend.x).toBeLessThan(backend.x)
+    expect(backend.x).toBeLessThan(data.x)
+    expect(frontend.width).toBe(240)
+
+    const actors = diagram.nodes.filter((node) => node.kind === "actor")
+    for (const actor of actors) {
+      const box = layout.nodes[actor.id]
+      expect(box).toBeDefined()
+      expect(box.x).toBeLessThan(frontend.x)
+      expect(box.x + box.width).toBeLessThanOrEqual(frame.x + frame.width)
+    }
+
+    for (const node of diagram.nodes) {
+      const box = layout.nodes[node.id]
+      expect(box).toBeDefined()
+      expect(box.x).toBeGreaterThanOrEqual(frame.x)
+      expect(box.y).toBeGreaterThanOrEqual(frame.y)
+      expect(box.x + box.width).toBeLessThanOrEqual(frame.x + frame.width + 0.5)
+      expect(box.y + box.height).toBeLessThanOrEqual(frame.y + frame.height + 0.5)
+      if (node.kind !== "actor" && node.group) {
+        const group = layout.groups[node.group]
+        expect(box.x).toBeGreaterThanOrEqual(group.x)
+        expect(box.y).toBeGreaterThanOrEqual(group.y)
+        expect(box.x + box.width).toBeLessThanOrEqual(group.x + group.width + 0.5)
+        expect(box.y + box.height).toBeLessThanOrEqual(group.y + group.height + 0.5)
+      }
+    }
+
+    // All column groups have the same width and are centered against the tallest.
+    expect(backend.width).toBe(240)
+    expect(data.width).toBe(240)
+
+    diagram.edges.forEach((edge, index) => {
+      const points = layout.edges[index]?.points ?? []
+      expect(points.length).toBeGreaterThanOrEqual(2)
+      expect(points.every((point) => Number.isFinite(point.x) && Number.isFinite(point.y))).toBe(
+        true,
+      )
+    })
+  })
+
+  it("falls back to ELK layered layout for flowchart loops", async () => {
     const diagram = DiagramSchema.parse({
-      type: "architecture",
-      title: "Nested groups",
-      direction: "right",
-      groups: [
-        { id: "app", label: "Encryption Service" },
-        { id: "storage", label: "Storage" },
-      ],
-      nodes: [
-        { id: "web", label: "Nextjs Frontend", kind: "step", group: "app" },
-        { id: "api", label: "Python Backend", kind: "step", group: "app" },
-        { id: "r2", label: "R2", kind: "store", group: "storage" },
-        { id: "keys", label: "Encryption keys", kind: "store", group: "storage" },
-        { id: "auth", label: "Better Auth", kind: "external" },
-      ],
+      ...encryptionDiagram,
       edges: [
-        { from: "web", to: "api", label: "API" },
-        { from: "api", to: "r2", label: "store" },
-        { from: "api", to: "keys", label: "keys" },
-        { from: "api", to: "auth", label: "auth" },
+        ...encryptionDiagram.edges,
+        { from: "fetch_decrypt", to: "encrypt", label: "retry", style: "solid" },
       ],
-      assumptions: [],
     })
     const layout = await layoutDiagram(diagram)
-    for (const group of diagram.groups) {
-      const box = layout.groups[group.id]
-      expect(box).toBeDefined()
-      expect(box.width).toBeGreaterThan(0)
-      expect(box.height).toBeGreaterThan(0)
-    }
-    for (const node of diagram.nodes) {
-      const nodeBox = layout.nodes[node.id]
-      expect(nodeBox).toBeDefined()
-      if (!node.group) continue
-      const groupBox = layout.groups[node.group]
-      expect(nodeBox.x).toBeGreaterThanOrEqual(groupBox.x)
-      expect(nodeBox.y).toBeGreaterThanOrEqual(groupBox.y)
-      expect(nodeBox.x + nodeBox.width).toBeLessThanOrEqual(
-        groupBox.x + groupBox.width + 0.5,
-      )
-      expect(nodeBox.y + nodeBox.height).toBeLessThanOrEqual(
-        groupBox.y + groupBox.height + 0.5,
-      )
-    }
+    expect(layout.mode).toBe("elk")
+    expect(Object.keys(layout.nodes)).toHaveLength(diagram.nodes.length)
   })
 })

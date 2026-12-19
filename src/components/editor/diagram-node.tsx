@@ -1,29 +1,26 @@
 "use client"
 
 import { Handle, Position, type NodeProps } from "@xyflow/react"
-import { DynamicIcon, iconNames, type IconName } from "lucide-react/dynamic"
 
-import { Icon } from "@/components/icon"
-import { CATALOG } from "@/lib/graph/catalog"
 import type { DiagramFlowNode } from "@/lib/graph/flow-adapter"
-
-const LUCIDE_NAMES = new Set<string>(iconNames)
+import { DiagramIcon } from "./diagram-icon"
 
 export function DiagramNode({ data }: NodeProps<DiagramFlowNode>) {
-  const entry = CATALOG[data.kind]
-  const defaultIcon = entry?.icon
-  const dynamicIcon =
-    data.icon && LUCIDE_NAMES.has(data.icon) ? (data.icon as IconName) : null
+  const architecture = Boolean(data.architecture)
+  const actor = data.kind === "actor"
 
   return (
     <div
-      className={`diagram-node diagram-node--${data.kind}`}
+      className={`diagram-node diagram-node--${data.kind} ${
+        architecture ? "diagram-node--arch" : ""
+      } ${architecture && actor ? "diagram-node--arch-actor" : ""}`}
       data-kind={data.kind}
       data-color={data.color}
+      data-tier={data.tier}
       data-highlight={data.highlight ?? undefined}
     >
       <Handle type="target" position={Position.Left} id="in" />
-      {data.kind === "decision" ? (
+      {data.kind === "decision" && !architecture ? (
         <svg
           className="diagram-node__shape"
           viewBox="0 0 100 100"
@@ -35,11 +32,13 @@ export function DiagramNode({ data }: NodeProps<DiagramFlowNode>) {
       ) : null}
       <div className="diagram-node__content">
         <span className="diagram-node__icon">
-          {dynamicIcon ? (
-            <DynamicIcon name={dynamicIcon} size={18} strokeWidth={1.25} />
-          ) : (
-            <Icon icon={defaultIcon} size={18} />
-          )}
+          <DiagramIcon
+            kind={data.kind}
+            icon={data.icon}
+            label={data.label}
+            tier={data.tier}
+            size={architecture && actor ? 22 : 18}
+          />
         </span>
         <span className="diagram-node__text">
           <span className="diagram-node__label">{data.label}</span>

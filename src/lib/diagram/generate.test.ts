@@ -10,7 +10,12 @@ import {
   type TextCompletionInput,
 } from "./generate"
 import { DiagramSchema } from "./schema"
-import { ENCRYPTION_PROMPT, encryptionDiagram } from "./test-fixtures"
+import {
+  architectureDiagram,
+  ENCRYPTION_PROMPT,
+  ENCRYPTION_SYSTEM_DESIGN_PROMPT,
+  encryptionDiagram,
+} from "./test-fixtures"
 
 function fakeModel(options: {
   emission?: unknown | unknown[]
@@ -73,7 +78,7 @@ describe("generateDiagram", () => {
     expect(result.plan).toContain("hourly cleanup")
     expect(result.repairAttempted).toBe(false)
     expect(model.calls.text).toHaveLength(1)
-    expect(model.calls.json).toHaveLength(2)
+    expect(model.calls.json).toHaveLength(1)
 
     const parsed = DiagramSchema.parse(result.diagram)
     expect(parsed.type).toBe("flowchart")
@@ -133,7 +138,10 @@ describe("generateDiagram", () => {
     expect(exits.map((edge) => edge.label)).toEqual(expect.arrayContaining(["Yes", "No"]))
     expect(
       parsed.edges.some(
-        (edge) => edge.from === "link_expired" && edge.style === "dashed",
+        (edge) =>
+          edge.from === "cleanup_job" &&
+          edge.to === "link_expired" &&
+          edge.style === "dashed",
       ),
     ).toBe(true)
 
@@ -166,8 +174,8 @@ describe("generateDiagram", () => {
     const result = await generateDiagram(ENCRYPTION_PROMPT, { model })
 
     expect(result.repairAttempted).toBe(true)
-    expect(model.calls.json).toHaveLength(3)
-    const repairPrompt = model.calls.json[2].prompt
+    expect(model.calls.json).toHaveLength(2)
+    const repairPrompt = model.calls.json[1].prompt
     expect(repairPrompt).toContain("decision expired_check: every outgoing edge needs a label")
     expect(result.diagram.edges.some((edge) => edge.label === "Yes")).toBe(true)
   })
@@ -183,7 +191,7 @@ describe("generateDiagram", () => {
     await expect(generateDiagram(ENCRYPTION_PROMPT, { model })).rejects.toBeInstanceOf(
       DiagramGenerationError,
     )
-    expect(model.calls.json).toHaveLength(3)
+    expect(model.calls.json).toHaveLength(2)
   })
 
   it("sends the existing diagram as context for follow-up edits", async () => {
@@ -206,12 +214,52 @@ describe("generateDiagram", () => {
 
     expect(model.calls.text[0].prompt).toContain("<current_diagram>")
     expect(model.calls.text[0].prompt).toContain("sender_opens")
-    expect(model.calls.json[1].prompt).toContain("This is an edit")
+    expect(model.calls.json[0].prompt).toContain("This is an edit")
     expect(result.diagram.nodes.find((node) => node.id === "sign_in")?.label).toBe(
       "Sign in with Better Auth",
     )
     expect(result.graph.nodes.find((node) => node.id === "sign_in")?.label).toBe(
       "Sign in with Better Auth",
     )
+  })
+})
+describe("architecture generation", () => {
+  it("runs the same prompt with system design as an architecture diagram", async () => {
+    const model = fakeModel({ emission: architectureDiagram })
+    const result = await generateDiagram(ENCRYPTION_SYSTEM_DESIGN_PROMPT, { model })
+
+    expect(result.classification.type).toBe("architecture")
+    expect(model.calls.text[0].prompt).toContain("ACTORS:")
+    expect(model.calls.text[0].prompt).toContain("TIERS:")
+    expect(model.calls.json[0].prompt).toContain('type is "architecture"')
+
+    const parsed = DiagramSchema.parse(result.diagram)
+    expect(parsed.type).toBe("architecture")
+    expect(parsed.groups).toHaveLength(3)
+    expect(parsed.nodes.filter((node) => node.kind === "actor")).toHaveLength(2)
+    expect(parsed.nodes.length).toBeGreaterThanOrEqual(8)
+    expect(parsed.nodes.length).toBeLessThanOrEqual(12)
+    expect(parsed.edges.every((edge) => Boolean(edge.label))).toBe(true)
+    const breakdownText = parsed.breakdown!.steps.join(" ").toLowerCase()
+    for (const node of parsed.nodes) {
+      expect(breakdownText).toContain(node.label.toLowerCase())
+    }
+    expect(
+      parsed.edges.some(
+        (edge) =>
+          edge.style === "dashed" &&
+          (edge.from === "cleanup_worker" || edge.from === "cleanup_job"),
+      ),
+    ).toBe(true)
+
+    expect(Graph.safeParse(result.graph).success).toBe(true)
+    expect(result.layout.mode).toBe("architecture")
+    expect(result.layout.frame).toBeDefined()
+    expect(result.layout.breakdown).toBeDefined()
+    expect(result.graph.groups.some((group) => group.role === "frame")).toBe(true)
+    expect(result.graph.annotations?.some((annotation) => annotation.kind === "breakdown")).toBe(
+      true,
+    )
+    expect(result.warnings).toEqual([])
   })
 })

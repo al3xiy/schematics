@@ -32,7 +32,7 @@ The old starter-template feature (`/templates` and `src/lib/templates`) has been
 
 - Next.js 16 (App Router, TypeScript strict)
 - Tailwind CSS v4 + shadcn/ui
-- React Flow (`@xyflow/react`), ELK.js (AI diagram layout) and dagre (manual auto-layout)
+- React Flow (`@xyflow/react`), ELK.js + deterministic column/serpentine layout (AI diagrams), simple-icons (brand icons) and dagre (manual auto-layout)
 - Drizzle ORM on Neon Postgres
 - Managed Better Auth from Neon
 - Vercel AI SDK through an OpenAI-compatible endpoint (configured for Groq)

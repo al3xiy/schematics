@@ -1,7 +1,11 @@
 import { describe, expect, it } from "vitest"
 
-import { DiagramSchema, formatDiagramIssues } from "./schema"
-import { encryptionDiagram } from "./test-fixtures"
+import {
+  DiagramSchema,
+  diagramWarnings,
+  formatDiagramIssues,
+} from "./schema"
+import { architectureDiagram, encryptionDiagram } from "./test-fixtures"
 
 function issuesFor(input: unknown) {
   const result = DiagramSchema.safeParse(input)
@@ -106,5 +110,93 @@ describe("DiagramSchema", () => {
     const issues = issuesFor(bad).join("\n")
     expect(issues).toContain("group tiny_group needs at least 2 members")
     expect(issues).toContain("lowercase snake_case")
+  })
+})
+
+describe("architecture schema", () => {
+  it("accepts the system design acceptance diagram and warns on missing mentions", () => {
+    const parsed = DiagramSchema.safeParse(architectureDiagram)
+    if (!parsed.success) {
+      throw new Error(formatDiagramIssues(parsed.error).join("\n"))
+    }
+    expect(parsed.data.type).toBe("architecture")
+    expect(parsed.data.groups).toHaveLength(3)
+    expect(parsed.data.nodes.filter((node) => node.kind === "actor")).toHaveLength(2)
+    expect(parsed.data.breakdown?.steps).toHaveLength(5)
+    expect(diagramWarnings(parsed.data)).toEqual([])
+
+    const withUnmentioned = {
+      ...architectureDiagram,
+      breakdown: {
+        ...architectureDiagram.breakdown!,
+        steps: architectureDiagram.breakdown!.steps.map((step) =>
+          step.replaceAll("Cleanup Worker", "Worker"),
+        ),
+      },
+    }
+    const result = DiagramSchema.safeParse(withUnmentioned)
+    expect(result.success).toBe(true)
+    if (result.success) {
+      const warnings = diagramWarnings(result.data)
+      expect(warnings.join("\n")).toContain("cleanup_worker")
+    }
+  })
+
+  it("requires groups, tiers, actors, edge labels and a breakdown", () => {
+    const bad = {
+      ...architectureDiagram,
+      groups: architectureDiagram.groups.map((group) => ({ ...group, tier: undefined })),
+      nodes: architectureDiagram.nodes.map((node) =>
+        node.kind === "actor" ? { ...node, kind: "step" as const } : { ...node, group: undefined },
+      ),
+      edges: architectureDiagram.edges.map((edge) => ({ ...edge, label: undefined })),
+      breakdown: undefined,
+    }
+    const issues = issuesFor(bad).join("\n")
+    expect(issues).toContain("architecture needs at least one actor")
+    expect(issues).toContain("needs a group")
+    expect(issues).toContain("needs a tier")
+    expect(issues).toContain("architecture edge")
+    expect(issues).toContain("needs a label")
+    expect(issues).toContain("architecture needs a breakdown")
+  })
+
+  it("rejects more than 14 architecture nodes and fewer than two groups", () => {
+    const extraNodes = Array.from({ length: 6 }, (_, index) => ({
+      id: `extra_${index}`,
+      label: `Extra ${index}`,
+      kind: "step" as const,
+      group: "backend",
+      icon: "lucide:server",
+    }))
+    const bad = {
+      ...architectureDiagram,
+      groups: [architectureDiagram.groups[1]],
+      nodes: [...architectureDiagram.nodes, ...extraNodes].map((node) =>
+        node.kind === "actor" ? node : { ...node, group: "backend" },
+      ),
+      edges: architectureDiagram.edges.map((edge) => edge),
+    }
+    const issues = issuesFor(bad).join("\n")
+    expect(issues).toContain("architecture needs at most 14 nodes")
+    expect(issues).toContain("architecture needs at least 2 groups")
+  })
+
+  it("enforces namespaced icons", () => {
+    const bad = {
+      ...architectureDiagram,
+      nodes: architectureDiagram.nodes.map((node, index) =>
+        index === 0 ? { ...node, icon: "user" } : node,
+      ),
+    }
+    expect(issuesFor(bad).join("\n")).toContain("lucide:<name> or brand:<slug>")
+
+    const good = {
+      ...architectureDiagram,
+      nodes: architectureDiagram.nodes.map((node, index) =>
+        index === 0 ? { ...node, icon: "lucide:user" } : node,
+      ),
+    }
+    expect(DiagramSchema.safeParse(good).success).toBe(true)
   })
 })

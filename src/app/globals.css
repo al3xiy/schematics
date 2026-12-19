@@ -577,6 +577,169 @@
   line-height: 12px;
 }
 
+.diagram-node--arch {
+  --kind-color: #7da6ff;
+  background: #1c1f24;
+  border: 1px solid color-mix(in srgb, var(--kind-color) 42%, #2a2d34);
+  border-radius: 8px;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.3);
+}
+
+.diagram-node--arch[data-tier="frontend"] {
+  --kind-color: #7da6ff;
+}
+.diagram-node--arch[data-tier="backend"] {
+  --kind-color: #a273f5;
+}
+.diagram-node--arch[data-tier="data"] {
+  --kind-color: #35b56f;
+}
+.diagram-node--arch[data-tier="external"] {
+  --kind-color: #ef8b3c;
+}
+.diagram-node--arch[data-tier="client"] {
+  --kind-color: #9aa1ad;
+}
+
+.diagram-node--arch .diagram-node__content {
+  gap: 9px;
+  padding: 0 12px;
+}
+
+.diagram-node--arch .diagram-node__label {
+  font-size: 12px;
+  line-height: 15px;
+  font-weight: 600;
+}
+
+.diagram-node--arch .diagram-node__detail {
+  font-size: 10px;
+  line-height: 13px;
+  white-space: normal;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+
+.diagram-node--arch-actor {
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+  border-radius: 0;
+  --kind-color: #c9ced8;
+}
+
+.diagram-node--arch-actor .diagram-node__content {
+  flex-direction: column;
+  justify-content: center;
+  gap: 4px;
+  padding: 0;
+}
+
+.diagram-node--arch-actor .diagram-node__text {
+  flex: 0 1 auto;
+  align-items: center;
+  text-align: center;
+}
+
+.diagram-node--arch-actor .diagram-node__label {
+  font-size: 12px;
+  line-height: 15px;
+}
+
+.diagram-node--arch-actor .diagram-node__detail {
+  font-size: 10px;
+}
+
+.group-node--frame {
+  border: 1px solid #3a3f49;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.012);
+  overflow: visible;
+}
+
+.group-node__tab {
+  position: absolute;
+  top: -13px;
+  left: 16px;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  height: 26px;
+  padding: 0 12px;
+  border: 1px solid var(--rule-strong);
+  border-radius: 7px;
+  background: var(--panel);
+  color: var(--ink);
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 500;
+  white-space: nowrap;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
+  pointer-events: none;
+}
+
+.group-node__tab-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+  background: var(--draft);
+}
+
+.group-node[data-tier] {
+  border-radius: 8px;
+  border-width: 1px;
+  background: rgba(255, 255, 255, 0.02);
+}
+
+.group-node[data-tier="frontend"] {
+  --group-color: rgba(125, 166, 255, 0.48);
+  background: rgba(77, 111, 171, 0.14);
+}
+.group-node[data-tier="backend"] {
+  --group-color: rgba(162, 115, 245, 0.48);
+  background: rgba(139, 91, 220, 0.14);
+}
+.group-node[data-tier="data"] {
+  --group-color: rgba(53, 181, 111, 0.46);
+  background: rgba(43, 150, 91, 0.13);
+}
+.group-node[data-tier="client"] {
+  --group-color: rgba(154, 161, 173, 0.4);
+  background: rgba(140, 145, 155, 0.1);
+}
+.group-node[data-tier="external"] {
+  --group-color: rgba(239, 139, 60, 0.46);
+  background: rgba(215, 120, 44, 0.13);
+}
+
+.group-node[data-tier] .group-node__label {
+  top: 11px;
+  left: 14px;
+  padding: 0;
+  gap: 7px;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--ink);
+}
+
+.group-node[data-tier] .group-node__label svg {
+  color: var(--group-color);
+}
+
+.annotation-breakdown {
+  padding: 0 2px;
+  font-size: 12px;
+  line-height: 18px;
+  color: #b9c0cc;
+  cursor: text;
+  user-select: text;
+}
+
+.annotation-breakdown p {
+  margin: 0;
+}
+
 .diagram-node:hover .react-flow__handle,
 .react-flow__node.selected .diagram-node .react-flow__handle {
   opacity: 1;

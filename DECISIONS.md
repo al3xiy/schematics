@@ -316,3 +316,53 @@ Assumptions and deviations made while building Schematics 0.0.1. Newest last.
 - Automated tests cover the diagram schema good/bad JSON, layout overlap/clipping
   and edge-crossing checks, repair-once behaviour, edit-context passing, and the
   encryption acceptance prompt end to end with an injected model.
+
+## 2026-12-19 — System design architecture layouts, serpentine flow charts, namespaced icons
+
+- Classifier rules now map "system design", architecture language and technology
+  lists (without an explicit "flow chart") to `architecture`, and explicit
+  flow-chart wording to `flowchart`. `classifyByRules` is a deterministic guard
+  before the LLM call, so the same encryption prompt returns different types
+  with "flow chart" vs "system design". The classifier prompt carries the full
+  new mapping rules.
+- Added the architecture planning and emission prompts from the change request:
+  actors, tiers, components with details, labelled connections, 4–7 written
+  breakdown steps and assumptions. `DiagramSchema` now has `Tier`, group `tier`,
+  namespaced `icon` (`lucide:<name>` / `brand:<slug>`) and `BreakdownSchema`.
+  Architecture validation requires 2+ groups, 1+ actor, grouped non-actor nodes,
+  group tiers, edge labels, a breakdown and <=14 nodes. A node not mentioned in
+  the breakdown is returned as a non-fatal warning. The legacy per-group minimum
+  member check is kept for flowcharts but relaxed for architecture tiers so a
+  valid single-component Frontend/External tier is allowed.
+- `elkjs` is no longer used for architecture placement. `layoutArchitecture`
+  builds deterministic columns (actors, then client/frontend/backend/data/
+  external groups; 200×64/72 node cards, 240-wide group boxes, 90px gaps,
+  vertically centred groups, actors aligned to first connected node, 24px outer
+  frame with title tab, breakdown block full-width inside the frame and frame
+  height grown to fit). Edge routes use orthogonal elbows through column gaps,
+  spread anchors (0.3/0.5/0.7) for shared sides, bottom→top for same-column
+  edges, and dashed job→outcome edges.
+- Flowcharts without groups, cycles or >2 decisions now use the deterministic
+  serpentine placer (`perRow = 4`, or 5 above 12 nodes; alternate LTR/RTL rows;
+  row-end vertical elbows; straight connections inside rows). Multi-branch or
+  cyclic flowcharts fall back to plain ELK layered without wrapping. Flow node
+  widths snap to 140/180/220, labels 12.5px and details 10.5px.
+- Added `simple-icons` (CC0) and `DiagramIcon`: resolves `brand:` slugs
+  (Next.js, Python, FastAPI, Cloudflare, Postgres, Vercel, Redis, Docker,
+  Kubernetes, GitHub) and allowed `lucide:` names, falling back by kind/tier
+  with `trash-2` for deletion and `clock` for scheduled steps. Flow rendering
+  uses icon + bold label + grey detail; architecture rendering adds a frame
+  group, tinted tier columns with headers, actor icon-over-label nodes, and a
+  selectable breakdown annotation node. Edge labels are always chips; no free
+  text labels are emitted.
+- PDF diagram export now uses the real node sizes, draws stored edge routes and
+  renders the architecture breakdown block. Canvas fit-to-view waits for
+  `useNodesInitialized`, uses `padding: 0.12`, and refits via `ResizeObserver`
+  when panels open/close or resize.
+- Live Groq checks on the same encryption prompt verified:
+  `flow chart` → 12-node serpentine `flowchart` with namespaced icons and
+  job→outcome dashed edge; `system design` → 3-tier `architecture` with 2
+  actors, 10 nodes, frame, brand icons, labelled edges, dashed cleanup edges and
+  a breakdown mentioning every node. Automated tests cover classifier mapping,
+  architecture schema/validation/warnings, serpentine and architecture layout,
+  generated graph conversion and the flowchart/architecture acceptance prompts.

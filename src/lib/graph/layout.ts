@@ -1,5 +1,6 @@
 import { Graph as DagreGraph, layout as dagreLayout } from "@dagrejs/dagre"
 
+import { sizeForGraphNode } from "@/lib/diagram/sizing"
 import { NODE_HEIGHT, NODE_WIDTH, GRID } from "./flow-adapter"
 import type { Graph, GraphGroup, GraphNode } from "./schema"
 
@@ -319,7 +320,8 @@ export function layoutBounds(graph: Graph): Box {
   }
   for (const node of graph.nodes) {
     if (node.parentId) continue
-    boxes.push({ ...node.position, width: NODE_WIDTH, height: NODE_HEIGHT })
+    const size = sizeForGraphNode(node, graph.diagram?.type)
+    boxes.push({ ...node.position, ...size })
   }
   if (boxes.length === 0) return { x: 0, y: 0, width: 1200, height: 800 }
   const minX = Math.min(...boxes.map((box) => box.x))

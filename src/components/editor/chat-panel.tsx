@@ -399,6 +399,7 @@ export function ChatPanel({
             title?: string
             summary?: string
             assumptions?: string[]
+            warnings?: string[]
             quota?: { used: number }
             error?: string
           }
@@ -415,14 +416,21 @@ export function ChatPanel({
 
       const nextTitle = data?.title?.trim() || state.title
       const assumptions = (data?.assumptions ?? []).filter(Boolean)
+      const warnings = (data?.warnings ?? []).filter(Boolean)
       const summary = data?.summary?.trim() || ""
       const detailParts = [summary]
       if (assumptions.length > 0) {
         detailParts.push(`Assumptions: ${assumptions.join("; ")}`)
       }
+      if (warnings.length > 0) {
+        detailParts.push(`Warnings: ${warnings.join("; ")}`)
+      }
+      const existingAnnotations = (state.graph.annotations ?? []).filter(
+        (annotation) => annotation.kind !== "breakdown",
+      )
       const nextGraph = {
         ...parsed.data,
-        annotations: parsed.data.annotations ?? state.graph.annotations,
+        annotations: [...existingAnnotations, ...(parsed.data.annotations ?? [])],
         document:
           parsed.data.document ??
           (wasEmpty || !state.graph.document

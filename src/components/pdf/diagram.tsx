@@ -8,7 +8,7 @@ import {
 } from "@react-pdf/renderer"
 
 import { layoutBounds } from "@/lib/graph/layout"
-import { NODE_HEIGHT, NODE_WIDTH } from "@/lib/graph/flow-adapter"
+import { sizeForGraphNode } from "@/lib/diagram/sizing"
 import {
   SCALE_TIER_LABELS,
   type Graph,
@@ -40,6 +40,23 @@ function formatPdfDate(value: Date | string) {
     month: "short",
     year: "numeric",
   }).format(date)
+}
+
+function wrapPdfText(text: string, maxChars: number) {
+  const words = text.split(/\s+/)
+  const lines: string[] = []
+  let line = ""
+  for (const word of words) {
+    const next = line ? `${line} ${word}` : word
+    if (next.length > maxChars && line) {
+      lines.push(line)
+      line = word
+    } else {
+      line = next
+    }
+  }
+  if (line) lines.push(line)
+  return lines
 }
 
 function PdfTitleBlock({
@@ -184,8 +201,8 @@ export function PdfDiagram(props: DiagramProps) {
     DIAGRAM_TOP + (DIAGRAM_HEIGHT - bounds.height * scale) / 2 - bounds.y * scale
 
   const nodeById = new Map(graph.nodes.map((node) => [node.id, node]))
-  const nodeWidth = NODE_WIDTH * scale
-  const nodeHeight = NODE_HEIGHT * scale
+  const nodeSize = (node: Graph["nodes"][number]) =>
+    sizeForGraphNode(node, graph.diagram?.type)
   const labelSize = Math.max(5, 12.5 * scale)
   const kindSize = Math.max(4.5, 11 * scale)
   const edgeWidth = Math.max(0.5, 1 * scale)
@@ -198,6 +215,14 @@ export function PdfDiagram(props: DiagramProps) {
           const y = group.position.y * scale + offsetY
           const groupWidth = group.size.width * scale
           const groupHeight = group.size.height * scale
+          const isFrame = group.role === "frame"
+          const tierFill: Record<string, string> = {
+            frontend: "#eef3fb",
+            backend: "#f3effc",
+            data: "#edf8f1",
+            client: "#f3f4f5",
+            external: "#fdf3ea",
+          }
           return (
             <G key={group.id}>
               <Rect
@@ -205,26 +230,42 @@ export function PdfDiagram(props: DiagramProps) {
                 y={y}
                 width={groupWidth}
                 height={groupHeight}
-                fill="none"
+                rx={isFrame ? 5 : group.tier ? 2 : 0}
+                fill={group.tier ? (tierFill[group.tier] ?? colors.sheet) : "none"}
+                fillOpacity={group.tier ? 1 : undefined}
                 stroke={colors.ruleStrong}
                 strokeWidth={Math.max(0.6, edgeWidth)}
-                strokeDasharray="4 4"
+                strokeDasharray={isFrame || group.tier ? undefined : "4 4"}
               />
-              <Rect
-                x={x + 4}
-                y={y - 3.5}
-                width={Math.min(groupWidth - 8, group.label.length * 3.6 + 8)}
-                height={9}
-                fill={colors.sheet}
-              />
-              <SvgText
-                x={x + 6}
-                y={y + 4}
-                fill={colors.graphite}
-                style={{ fontSize: Math.max(5, 8.5 * scale), fontFamily: "Jost" }}
-              >
-                {truncate(group.label, 32)}
-              </SvgText>
+              {!isFrame ? (
+                <>
+                  <Rect
+                    x={x + 4}
+                    y={y - 3.5}
+                    width={Math.min(groupWidth - 8, group.label.length * 3.6 + 8)}
+                    height={9}
+                    fill={colors.sheet}
+                  />
+                  <SvgText
+                    x={x + 6}
+                    y={y + 4}
+                    fill={colors.graphite}
+                    style={{ fontSize: Math.max(5, 8.5 * scale), fontFamily: "Jost" }}
+                  >
+                    {truncate(group.label, 32)}
+                  </SvgText>
+                </>
+              ) : null}
+              {isFrame ? (
+                <SvgText
+                  x={x + 10}
+                  y={y + 6}
+                  fill={colors.ink}
+                  style={{ fontSize: Math.max(5, 8.5 * scale), fontFamily: "Jost", fontWeight: 500 }}
+                >
+                  {truncate(group.label, 48)}
+                </SvgText>
+              ) : null}
             </G>
           )
         })}
@@ -234,41 +275,72 @@ export function PdfDiagram(props: DiagramProps) {
           const target = nodeById.get(edge.target)
           if (!source || !target) return null
 
-          const sourceCenter = {
-            x: source.position.x * scale + offsetX + nodeWidth / 2,
-            y: source.position.y * scale + offsetY + nodeHeight / 2,
-          }
-          const targetCenter = {
-            x: target.position.x * scale + offsetX + nodeWidth / 2,
-            y: target.position.y * scale + offsetY + nodeHeight / 2,
-          }
-          const forward = targetCenter.x >= sourceCenter.x
-          const startX = forward
-            ? sourceCenter.x + nodeWidth / 2
-            : sourceCenter.x - nodeWidth / 2
-          const endX = forward
-            ? targetCenter.x - nodeWidth / 2
-            : targetCenter.x + nodeWidth / 2
-          const startY = sourceCenter.y
-          const endY = targetCenter.y
+          const points =
+            edge.routing && edge.routing.length >= 2
+              ? edge.routing.map((point) => ({
+                  x: point.x * scale + offsetX,
+                  y: point.y * scale + offsetY,
+                }))
+              : (() => {
+                  const sourceSize = nodeSize(source)
+                  const targetSize = nodeSize(target)
+                  const sourceCenter = {
+                    x: source.position.x * scale + offsetX + (sourceSize.width * scale) / 2,
+                    y: source.position.y * scale + offsetY + (sourceSize.height * scale) / 2,
+                  }
+                  const targetCenter = {
+                    x: target.position.x * scale + offsetX + (targetSize.width * scale) / 2,
+                    y: target.position.y * scale + offsetY + (targetSize.height * scale) / 2,
+                  }
+                  const forward = targetCenter.x >= sourceCenter.x
+                  return [
+                    {
+                      x: forward
+                        ? sourceCenter.x + (sourceSize.width * scale) / 2
+                        : sourceCenter.x - (sourceSize.width * scale) / 2,
+                      y: sourceCenter.y,
+                    },
+                    {
+                      x: forward
+                        ? targetCenter.x - (targetSize.width * scale) / 2
+                        : targetCenter.x + (targetSize.width * scale) / 2,
+                      y: targetCenter.y,
+                    },
+                  ]
+                })()
+          const end = points[points.length - 1]
+          const previous = points[points.length - 2] ?? end
+          const angle = Math.atan2(end.y - previous.y, end.x - previous.x)
           const arrow = Math.max(3, 5 * scale)
-          const arrowPoints = forward
-            ? `${endX},${endY} ${endX - arrow},${endY - arrow * 0.55} ${endX - arrow},${endY + arrow * 0.55}`
-            : `${endX},${endY} ${endX + arrow},${endY - arrow * 0.55} ${endX + arrow},${endY + arrow * 0.55}`
+          const p1 = {
+            x: end.x - arrow * Math.cos(angle - 0.5),
+            y: end.y - arrow * Math.sin(angle - 0.5),
+          }
+          const p2 = {
+            x: end.x - arrow * Math.cos(angle + 0.5),
+            y: end.y - arrow * Math.sin(angle + 0.5),
+          }
 
           return (
             <G key={edge.id}>
-              <Line
-                x1={startX}
-                y1={startY}
-                x2={endX}
-                y2={endY}
-                stroke={colors.ink}
-                strokeWidth={edgeWidth}
-                strokeOpacity={0.7}
-                strokeDasharray={edge.async ? "3 3" : undefined}
+              {points.slice(1).map((point, index) => (
+                <Line
+                  key={index}
+                  x1={points[index].x}
+                  y1={points[index].y}
+                  x2={point.x}
+                  y2={point.y}
+                  stroke={colors.ink}
+                  strokeWidth={edgeWidth}
+                  strokeOpacity={0.7}
+                  strokeDasharray={edge.async ? "3 3" : undefined}
+                />
+              ))}
+              <Polygon
+                points={`${end.x},${end.y} ${p1.x},${p1.y} ${p2.x},${p2.y}`}
+                fill={colors.ink}
+                fillOpacity={0.7}
               />
-              <Polygon points={arrowPoints} fill={colors.ink} fillOpacity={0.7} />
             </G>
           )
         })}
@@ -276,20 +348,25 @@ export function PdfDiagram(props: DiagramProps) {
         {graph.nodes.map((node) => {
           const x = node.position.x * scale + offsetX
           const y = node.position.y * scale + offsetY
-          const showKind = nodeHeight >= 18
-          const labelY = showKind ? y + nodeHeight * 0.36 : y + nodeHeight * 0.58
+          const size = nodeSize(node)
+          const nodeWidth = size.width * scale
+          const nodeHeight = size.height * scale
+          const showKind = nodeHeight >= 18 && Boolean(node.detail)
+          const labelY = showKind ? y + nodeHeight * 0.38 : y + nodeHeight * 0.58
           return (
             <G key={node.id}>
-              <Rect
-                x={x}
-                y={y}
-                width={nodeWidth}
-                height={nodeHeight}
-                fill={colors.sheet}
-                stroke={colors.ruleStrong}
-                strokeWidth={Math.max(0.5, edgeWidth)}
-                rx={1}
-              />
+              {node.kind === "actor" && graph.diagram?.type === "architecture" ? null : (
+                <Rect
+                  x={x}
+                  y={y}
+                  width={nodeWidth}
+                  height={nodeHeight}
+                  fill={colors.sheet}
+                  stroke={colors.ruleStrong}
+                  strokeWidth={Math.max(0.5, edgeWidth)}
+                  rx={1.5}
+                />
+              )}
               <SvgText
                 x={x + Math.max(3, 8 * scale)}
                 y={labelY}
@@ -302,14 +379,14 @@ export function PdfDiagram(props: DiagramProps) {
               >
                 {truncate(node.label, Math.max(12, Math.round(30 / Math.max(scale, 0.35))))}
               </SvgText>
-              {showKind ? (
+              {showKind && node.detail ? (
                 <SvgText
                   x={x + Math.max(3, 8 * scale)}
-                  y={y + nodeHeight * 0.72}
+                  y={y + nodeHeight * 0.7}
                   fill={colors.graphite}
                   style={{ fontSize: kindSize, fontFamily: "Jost" }}
                 >
-                  {truncate(node.kind.replaceAll("-", " "), 24)}
+                  {truncate(node.detail, 42)}
                 </SvgText>
               ) : null}
               {node.props.replicas > 1 ? (
@@ -325,6 +402,44 @@ export function PdfDiagram(props: DiagramProps) {
             </G>
           )
         })}
+
+        {(graph.annotations ?? [])
+          .filter((annotation) => annotation.kind === "breakdown")
+          .map((annotation) => {
+            const width = annotation.size.width * scale
+            const height = annotation.size.height * scale
+            const x = annotation.position.x * scale + offsetX
+            const y = annotation.position.y * scale + offsetY
+            const fontSize = Math.max(4, (annotation.fontSize ?? 12) * scale)
+            const lineHeight = fontSize * 1.35
+            const text = `${annotation.text || "Flow"}: ${(annotation.steps ?? [])
+              .map((step, index) => `${index + 1}) ${step}`)
+              .join(" ")}`
+            const chars = Math.max(20, Math.floor(width / (fontSize * 0.52)))
+            const lines = wrapPdfText(text, chars)
+            return (
+              <G key={annotation.id}>
+                <Rect
+                  x={x}
+                  y={y}
+                  width={width}
+                  height={height}
+                  fill="none"
+                />
+                {lines.map((line, index) => (
+                  <SvgText
+                    key={index}
+                    x={x}
+                    y={y + fontSize + index * lineHeight}
+                    fill={colors.graphite}
+                    style={{ fontSize, fontFamily: "Jost" }}
+                  >
+                    {line}
+                  </SvgText>
+                ))}
+              </G>
+            )
+          })}
 
         <PdfTitleBlock {...props} />
       </Svg>

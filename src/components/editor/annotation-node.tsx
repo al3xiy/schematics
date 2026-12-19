@@ -408,6 +408,23 @@ function Content({ annotation }: { annotation: GraphAnnotation }) {
     "parallelogram",
   ].includes(annotation.kind)
 
+  if (annotation.kind === "breakdown") {
+    const steps = annotation.steps ?? []
+    return (
+      <div className="annotation-breakdown nodrag nopan h-full w-full overflow-hidden">
+        <p className="whitespace-pre-wrap">
+          <span className="font-semibold text-ink">{annotation.text || "Flow"}:</span>{" "}
+          {steps.map((step, index) => (
+            <span key={`${index}-${step.slice(0, 12)}`}>
+              {index > 0 ? " " : ""}
+              {index + 1}) {step}
+            </span>
+          ))}
+        </p>
+      </div>
+    )
+  }
+
   if (annotation.kind === "section") {
     return (
       <div

@@ -110,6 +110,15 @@ export const GROUP_TYPES = [
 export const GroupType = z.enum(GROUP_TYPES)
 export type GroupType = z.infer<typeof GroupType>
 
+export const GraphTier = z.enum([
+  "client",
+  "frontend",
+  "backend",
+  "data",
+  "external",
+])
+export type GraphTier = z.infer<typeof GraphTier>
+
 export const GraphGroup = z.object({
   id: z.string(),
   type: GroupType,
@@ -118,6 +127,10 @@ export const GraphGroup = z.object({
   size: z.object({ width: z.number(), height: z.number() }),
   parentId: z.string().optional(),
   color: ElementColor.optional(),
+  /** Architecture tier column classification. */
+  tier: GraphTier.optional(),
+  /** Marks the outer architecture frame or a tier column group. */
+  role: z.enum(["frame", "tier"]).optional(),
 })
 export type GraphGroup = z.infer<typeof GraphGroup>
 
@@ -178,6 +191,7 @@ export const ANNOTATION_KINDS = [
   "image",
   "device",
   "table",
+  "breakdown",
 ] as const
 export const AnnotationKind = z.enum(ANNOTATION_KINDS)
 export type AnnotationKind = z.infer<typeof AnnotationKind>
@@ -200,6 +214,8 @@ export const GraphAnnotation = z.object({
   device: AnnotationDevice.optional(),
   fontSize: z.number().min(8).max(120).optional(),
   strokeStyle: z.enum(["solid", "dashed", "dotted"]).optional(),
+  /** Numbered architecture breakdown steps (kind === "breakdown"). */
+  steps: z.array(z.string().max(500)).max(10).optional(),
   columns: z
     .array(
       z.object({

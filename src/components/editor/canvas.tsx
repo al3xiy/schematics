@@ -6,6 +6,7 @@ import {
   Panel,
   ReactFlow,
   ReactFlowProvider,
+  useNodesInitialized,
   useReactFlow,
   type NodeChangeset,
 } from "@xyflow/react"
@@ -200,7 +201,7 @@ function CanvasControls() {
             <Button
               variant="ghost"
               size="icon-sm"
-              onClick={() => void fitView({ padding: 0.1, maxZoom: 1 })}
+              onClick={() => void fitView({ padding: 0.12, maxZoom: 1 })}
               aria-label="Fit view"
               className="rounded-none border-t border-rule"
             >
@@ -279,6 +280,7 @@ function CanvasInner({
   const past = useGraphStore((state) => state.past)
   const future = useGraphStore((state) => state.future)
   const { screenToFlowPosition, fitView } = useReactFlow()
+  const nodesInitialized = useNodesInitialized()
   const [commandOpen, setCommandOpen] = useState(false)
   const [paletteOpen, setPaletteOpen] = useState(false)
   const [initialInsertView] = useState<InsertMenuView | null>(() => {
@@ -493,11 +495,31 @@ function CanvasInner({
     return () => window.removeEventListener("keydown", onKeyDown)
   }, [readOnly, onOpenChat])
 
+  // Wait until React Flow has measured the nodes before the first fit.
   useEffect(() => {
+    if (!nodesInitialized) return
     const timer = setTimeout(() => {
-      void fitView({ padding: 0.1, maxZoom: 1 })
-    }, 60)
+      void fitView({ padding: 0.12, maxZoom: 1 })
+    }, 40)
     return () => clearTimeout(timer)
+  }, [fitView, nodesInitialized])
+
+  // Re-fit whenever the canvas container resizes (panel open/close or divider drag).
+  useEffect(() => {
+    const element = wrapperRef.current
+    if (!element || typeof ResizeObserver === "undefined") return
+    let timer: number | null = null
+    const observer = new ResizeObserver(() => {
+      if (timer) window.clearTimeout(timer)
+      timer = window.setTimeout(() => {
+        void fitView({ padding: 0.12, maxZoom: 1, duration: 200 })
+      }, 120)
+    })
+    observer.observe(element)
+    return () => {
+      observer.disconnect()
+      if (timer) window.clearTimeout(timer)
+    }
   }, [fitView])
 
   useEffect(() => {
@@ -505,10 +527,10 @@ function CanvasInner({
       setLayoutAnimating(true)
       useGraphStore.getState().applyLayout()
       setTimeout(() => setLayoutAnimating(false), 380)
-      setTimeout(() => void fitView({ padding: 0.1, maxZoom: 1, duration: 300 }), 60)
+      setTimeout(() => void fitView({ padding: 0.12, maxZoom: 1, duration: 300 }), 60)
     }
     const fit = () => {
-      setTimeout(() => void fitView({ padding: 0.1, maxZoom: 1, duration: 300 }), 120)
+      setTimeout(() => void fitView({ padding: 0.12, maxZoom: 1, duration: 300 }), 120)
     }
     window.addEventListener("schematics:auto-layout", handler)
     window.addEventListener("schematics:fit-view", fit)
@@ -651,7 +673,7 @@ function CanvasInner({
     setLayoutAnimating(true)
     useGraphStore.getState().applyLayout()
     setTimeout(() => setLayoutAnimating(false), 380)
-    setTimeout(() => void fitView({ padding: 0.1, maxZoom: 1, duration: 300 }), 60)
+    setTimeout(() => void fitView({ padding: 0.12, maxZoom: 1, duration: 300 }), 60)
   }
 
   const localPoint = (clientX: number, clientY: number) => {
@@ -935,7 +957,7 @@ function CanvasInner({
         snapToGrid
         snapGrid={[16, 16]}
         fitView
-        fitViewOptions={{ padding: 0.1, maxZoom: 1 }}
+        fitViewOptions={{ padding: 0.12, maxZoom: 1 }}
         minZoom={0.2}
         maxZoom={2}
         nodesDraggable={!readOnly && tool === "select"}

@@ -111,6 +111,7 @@ export interface GenerateResult {
   title: string
   summary: string
   assumptions: string[]
+  warnings: string[]
 }
 
 /**
@@ -131,5 +132,6 @@ export async function generateArchitecture(
     title: result.title,
     summary: result.summary,
     assumptions: result.assumptions,
+    warnings: result.warnings,
   }
 }

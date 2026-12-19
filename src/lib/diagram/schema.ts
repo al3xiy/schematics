@@ -15,14 +15,79 @@ export const DiagramNodeKind = z.enum([
 ])
 export type DiagramNodeKind = z.infer<typeof DiagramNodeKind>
 
+export const Tier = z.enum(["client", "frontend", "backend", "data", "external"])
+export type Tier = z.infer<typeof Tier>
+
+export const ALLOWED_LUCIDE_ICONS = [
+  "user",
+  "users",
+  "smartphone",
+  "monitor",
+  "globe",
+  "lock",
+  "key",
+  "shield-check",
+  "upload",
+  "download",
+  "server",
+  "database",
+  "cloud",
+  "hard-drive",
+  "link",
+  "clock",
+  "timer",
+  "trash-2",
+  "mail",
+  "bell",
+  "cpu",
+  "search",
+  "file-text",
+  "image",
+  "video",
+  "layers",
+  "workflow",
+  "git-branch",
+  "container",
+  "network",
+  "credit-card",
+  "bar-chart",
+  "settings",
+  "zap",
+  "check-circle",
+  "x-circle",
+  "play",
+  "help-circle",
+  "log-in",
+  "share-2",
+] as const
+
+export const KNOWN_BRAND_SLUGS = [
+  "nextdotjs",
+  "python",
+  "fastapi",
+  "cloudflare",
+  "postgresql",
+  "vercel",
+  "redis",
+  "docker",
+  "kubernetes",
+  "github",
+] as const
+
 const Id = z.string().regex(/^[a-z][a-z0-9_]*$/, "use lowercase snake_case ids")
+export const DiagramIcon = z
+  .string()
+  .regex(
+    /^(lucide|brand):[a-z0-9-]+$/,
+    "icon must be lucide:<name> or brand:<slug>",
+  )
 
 export const NodeSchema = z.object({
   id: Id,
   label: z.string().min(2).max(40),
   detail: z.string().max(60).optional(),
   kind: DiagramNodeKind,
-  icon: z.string().max(80).optional(), // lucide icon name, e.g. "lock", "trash-2"
+  icon: DiagramIcon.optional(),
   group: Id.optional(),
 })
 export type DiagramNode = z.infer<typeof NodeSchema>
@@ -38,9 +103,16 @@ export type DiagramEdge = z.infer<typeof EdgeSchema>
 export const GroupSchema = z.object({
   id: Id,
   label: z.string().min(2).max(40),
+  tier: Tier.optional(), // required when type === "architecture"
   parent: Id.optional(),
 })
 export type DiagramGroup = z.infer<typeof GroupSchema>
+
+export const BreakdownSchema = z.object({
+  title: z.string().default("Flow"),
+  steps: z.array(z.string().min(10).max(220)).min(4).max(7),
+})
+export type Breakdown = z.infer<typeof BreakdownSchema>
 
 export const DiagramSchema = z
   .object({
@@ -50,6 +122,7 @@ export const DiagramSchema = z
     groups: z.array(GroupSchema).default([]),
     nodes: z.array(NodeSchema).min(3).max(16),
     edges: z.array(EdgeSchema).min(2),
+    breakdown: BreakdownSchema.optional(), // required when type === "architecture"
     assumptions: z.array(z.string().max(240)).max(5).default([]),
   })
   .superRefine((d, ctx) => {
@@ -91,10 +164,12 @@ export const DiagramSchema = z
         add(`node ${n.id}: detail repeats the label`)
       }
     }
-    for (const g of d.groups) {
-      const members = d.nodes.filter((n) => n.group === g.id).length
-      const children = d.groups.filter((x) => x.parent === g.id).length
-      if (members + children < 2) add(`group ${g.id} needs at least 2 members`)
+    if (d.type !== "architecture") {
+      for (const g of d.groups) {
+        const members = d.nodes.filter((n) => n.group === g.id).length
+        const children = d.groups.filter((x) => x.parent === g.id).length
+        if (members + children < 2) add(`group ${g.id} needs at least 2 members`)
+      }
     }
 
     const out = new Map<string, number>()
@@ -126,6 +201,31 @@ export const DiagramSchema = z
         }
       }
     }
+
+    if (d.type === "architecture") {
+      if (d.nodes.length > 14) {
+        add(`architecture needs at most 14 nodes, found ${d.nodes.length}`)
+      }
+      if (d.groups.length < 2) {
+        add(`architecture needs at least 2 groups, found ${d.groups.length}`)
+      }
+      const actors = d.nodes.filter((n) => n.kind === "actor")
+      if (actors.length < 1) add("architecture needs at least one actor")
+      for (const n of d.nodes) {
+        if (n.kind !== "actor" && !n.group) {
+          add(`architecture node ${n.id} needs a group`)
+        }
+      }
+      for (const g of d.groups) {
+        if (!g.tier) add(`architecture group ${g.id} needs a tier`)
+      }
+      for (const e of d.edges) {
+        if (!e.label) add(`architecture edge ${e.from}->${e.to} needs a label`)
+      }
+      if (!d.breakdown) {
+        add("architecture needs a breakdown")
+      }
+    }
   })
 
 export type Diagram = z.infer<typeof DiagramSchema>
@@ -136,6 +236,25 @@ export function formatDiagramIssues(error: z.ZodError): string[] {
     const path = issue.path.length > 0 ? issue.path.join(".") : "(root)"
     return `${path}: ${issue.message}`
   })
+}
+
+/**
+ * Warnings do not fail validation (for example a component omitted from the
+ * written breakdown). They are surfaced in the generation result.
+ */
+export function diagramWarnings(diagram: Diagram): string[] {
+  const warnings: string[] = []
+  if (diagram.type === "architecture" && diagram.breakdown) {
+    const text = diagram.breakdown.steps.join(" ").toLowerCase()
+    for (const node of diagram.nodes) {
+      if (!text.includes(node.label.toLowerCase())) {
+        warnings.push(
+          `node ${node.id} ("${node.label}") is not mentioned in breakdown.steps`,
+        )
+      }
+    }
+  }
+  return warnings
 }
 
 export function diagramJsonSchema() {
